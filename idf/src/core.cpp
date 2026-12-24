@@ -254,7 +254,7 @@ PortalStatus Core::portal_status() const {
     return {state_, ssid_, ip_, scanning_, connect};
 }
 
-std::vector<ScanResult> Core::scan_results() const {
+std::vector<ScanNetwork> Core::scan_results() const {
     std::lock_guard lock(mutex_);
     return scan_results_;
 }
@@ -268,9 +268,29 @@ esp_err_t Core::request_scan(uint32_t& wait_ms) {
         wait_ms = next - now_ms();
         return ESP_ERR_NOT_FINISHED;
     }
-    const esp_err_t err = post({.event = Event::Scan});
+    const esp_err_t err = post({.event = Event::Scan, .value = 1});
     scanning_ = err == ESP_OK;
     return err;
+}
+
+esp_err_t Core::scan(ScanDone done) {
+    if (!done)
+        return ESP_ERR_INVALID_ARG;
+    std::lock_guard lock(mutex_);
+    const esp_err_t err = post({.event = Event::Scan});
+    if (err == ESP_OK)
+        scan_waiters_.push_back(std::move(done));
+    return err;
+}
+
+bool Core::scan_has_waiters() const {
+    std::lock_guard lock(mutex_);
+    return !scan_waiters_.empty();
+}
+
+bool Core::has_saved_networks() const {
+    std::lock_guard lock(mutex_);
+    return !saved_.empty();
 }
 
 // ---------------------------------------------------------------- task
@@ -287,11 +307,12 @@ void Core::run() {
         scan_if_possible();
     }
     close_portal();
+    finish_scan(ESP_ERR_INVALID_STATE);
 }
 
 TickType_t Core::ticks_to_deadline() const {
     int64_t next = INT64_MAX;
-    for (int64_t deadline : {attempt_deadline_, retry_at_, close_portal_at_}) {
+    for (int64_t deadline : {attempt_deadline_, retry_at_, portal_timeout_at_, close_portal_at_}) {
         if (deadline != 0)
             next = std::min(next, deadline);
     }
@@ -313,6 +334,13 @@ void Core::check_deadlines() {
             ESP_LOGW(TAG, "connecting to '%s' timed out", attempt_.network.ssid.c_str());
             attempt_failed();
         }
+    }
+    if (portal_timeout_at_ != 0 && now >= portal_timeout_at_) {
+        // With nothing saved, the next saved network comes from a connection, which closes the
+        // portal itself.
+        portal_timeout_at_ = 0;
+        if (has_saved_networks())
+            close_portal();
     }
     if (close_portal_at_ != 0 && now >= close_portal_at_)
         close_portal();
@@ -371,7 +399,9 @@ void Core::handle(const Message& message) {
         }
 
         case Event::Scan:
-            scan_wanted_ = true;
+            // A scan() whose scan ended before this message was handled already has its result.
+            if (!scan_running_ && (message.value != 0 || scan_has_waiters()))
+                scan_wanted_ = true;
             break;
         case Event::ScanDone:
             collect_scan(message.value == 0);
@@ -419,12 +449,7 @@ void Core::handle(const Message& message) {
 void Core::begin_round() {
     retry_at_ = 0;
     next_saved_ = 0;
-    bool none;
-    {
-        std::lock_guard lock(mutex_);
-        none = saved_.empty();
-    }
-    if (none) {
+    if (!has_saved_networks()) {
         portal_if_round_fails_ = false;
         open_portal();
     } else {
@@ -476,7 +501,8 @@ void Core::connect_now() {
     if (scan_running_) {
         esp_wifi_scan_stop();
         scan_running_ = false;
-        scan_wanted_ = portal_active();
+        // scan_if_possible() then reports the error to scan() callers.
+        scan_wanted_ = portal_active() || scan_has_waiters();
         std::lock_guard lock(mutex_);
         scanning_ = scan_wanted_;
     }
@@ -518,11 +544,8 @@ void Core::attempt_failed() {
         return;
     }
     finish_request(attempt_.request, false);
-    {
-        std::lock_guard lock(mutex_);
-        if (portal_if_round_fails_ || !saved_.empty())
-            schedule_retry();
-    }
+    if (portal_if_round_fails_ || has_saved_networks())
+        schedule_retry();
     if (callbacks_.connect_failed)
         callbacks_.connect_failed(attempt_.network.ssid);
 }
@@ -609,7 +632,7 @@ void Core::open_portal() {
         portal_active_ = true;
         scanning_ = true;
     }
-    scan_wanted_ = true;
+    scan_wanted_ = !scan_running_;
 
     esp_err_t err = esp_wifi_set_mode(WIFI_MODE_APSTA);
     if (err == ESP_OK)
@@ -617,14 +640,14 @@ void Core::open_portal() {
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "starting the portal failed: %s", esp_err_to_name(err));
         esp_wifi_set_mode(WIFI_MODE_STA);
-        scan_wanted_ = false;
+        scan_wanted_ = !scan_running_ && scan_has_waiters();
         std::lock_guard lock(mutex_);
         portal_active_ = false;
-        scanning_ = false;
+        scanning_ = scan_running_;
         return;
     }
     run_on_server(register_routes);
-    close_portal_at_ = options_.portal_timeout_ms ? now_ms() + options_.portal_timeout_ms : 0;
+    portal_timeout_at_ = options_.portal_timeout_ms ? now_ms() + options_.portal_timeout_ms : 0;
     ESP_LOGI(TAG, "portal started: network '%s', %s", options_.ap_ssid.c_str(), portal_uri_);
     if (callbacks_.portal_started)
         callbacks_.portal_started(options_.ap_ssid, password);
@@ -633,11 +656,12 @@ void Core::open_portal() {
 void Core::close_portal() {
     if (!portal_active())
         return;
+    portal_timeout_at_ = 0;
     close_portal_at_ = 0;
     dns_.stop();
     run_on_server(unregister_routes);
     ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_STA));
-    scan_wanted_ = false;
+    scan_wanted_ = !scan_running_ && scan_has_waiters();
     {
         std::lock_guard lock(mutex_);
         portal_active_ = false;
@@ -670,42 +694,75 @@ void Core::run_on_server(void (*work)(Core&)) {
 }
 
 void Core::scan_if_possible() {
-    if (!scan_wanted_ || scan_running_ || disconnecting_ || link_ == Link::Connecting)
+    if (scan_running_)
+        return;
+    if (link_ == Link::Stopping || link_ == Link::Connecting) {
+        // The portal's scan waits for the attempt to end; scan() callers are told now.
+        scan_wanted_ = scan_wanted_ && portal_active();
+        finish_scan(ESP_ERR_WIFI_STATE);
+        return;
+    }
+    if (!scan_wanted_ || disconnecting_)
         return;
     scan_wanted_ = false;
     const esp_err_t err = esp_wifi_scan_start(nullptr, false);
     scan_running_ = err == ESP_OK;
-    if (err != ESP_OK)
+    {
+        std::lock_guard lock(mutex_);
+        scanning_ = scan_running_;
+    }
+    if (err != ESP_OK) {
         ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
-    std::lock_guard lock(mutex_);
-    scanning_ = scan_running_;
+        finish_scan(err);
+    }
 }
 
 void Core::collect_scan(bool ok) {
-    std::vector<ScanResult> results;
+    std::vector<ScanNetwork> networks;
     wifi_ap_record_t record;
-    // Sorted by signal strength, so the first of several access points is the strongest.
-    while (scan_running_ && ok && results.size() < kMaxScanResults &&
-           esp_wifi_scan_get_ap_record(&record) == ESP_OK) {
+    while (scan_running_ && ok && esp_wifi_scan_get_ap_record(&record) == ESP_OK) {
         const char* ssid = reinterpret_cast<const char*>(record.ssid);
-        const bool known = std::any_of(results.begin(), results.end(), [&](const ScanResult& r) {
-            return r.ssid == ssid;
+        if (ssid[0] == '\0')
+            continue;  // hidden
+        auto known = std::find_if(networks.begin(), networks.end(), [&](const ScanNetwork& n) {
+            return n.ssid == ssid;
         });
-        if (ssid[0] != '\0' && !known) {
-            results.push_back({ssid, record.rssi, record.authmode != WIFI_AUTH_OPEN});
+        if (known == networks.end()) {
+            networks.push_back({ssid, record.rssi, record.authmode != WIFI_AUTH_OPEN});
+        } else if (record.rssi > known->rssi) {
+            known->rssi = record.rssi;
+            known->secured = record.authmode != WIFI_AUTH_OPEN;
         }
     }
+    std::sort(networks.begin(), networks.end(), [](const ScanNetwork& a, const ScanNetwork& b) {
+        return a.rssi > b.rssi;
+    });
+    if (networks.size() > kMaxScanResults)
+        networks.resize(kMaxScanResults);
     esp_wifi_clear_ap_list();
     if (!scan_running_)
         return;  // stopped by connect_now()
 
     scan_running_ = false;
-    ESP_LOGI(TAG, "scan found %u networks", static_cast<unsigned>(results.size()));
-    std::lock_guard lock(mutex_);
-    scanning_ = scan_wanted_;
-    last_scan_ = now_ms();
-    if (ok && portal_active_)
-        scan_results_ = std::move(results);
+    ESP_LOGI(TAG, "scan found %u networks", static_cast<unsigned>(networks.size()));
+    {
+        std::lock_guard lock(mutex_);
+        scanning_ = scan_wanted_;
+        last_scan_ = now_ms();
+        if (ok && portal_active_)
+            scan_results_ = networks;
+    }
+    finish_scan(ok ? ESP_OK : ESP_FAIL, networks);
+}
+
+void Core::finish_scan(esp_err_t err, const std::vector<ScanNetwork>& networks) {
+    std::vector<ScanDone> waiters;
+    {
+        std::lock_guard lock(mutex_);
+        waiters.swap(scan_waiters_);
+    }
+    for (const ScanDone& done : waiters)
+        done(err, networks);
 }
 
 }  // namespace flexifi

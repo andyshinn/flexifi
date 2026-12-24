@@ -256,6 +256,9 @@ What it does:
   open. When it closes, the 404 handler is back to the default, so install yours again in
   `portal_stopped`.
 - Closes the portal 15 seconds after a connection, so the page can show the new address.
+  `portal_timeout_ms` applies only while a network is saved; with none, the portal stays open.
+- Lists nearby networks with `scan()`, which shares one scan with the portal. Use it instead of
+  `esp_wifi_scan_start()`.
 
 Your server needs port 80, seven free slots in `max_uri_handlers`, and `lru_purge_enable = true`.
 Set `CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024`, because some browsers send long headers.

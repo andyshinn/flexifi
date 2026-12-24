@@ -22,14 +22,22 @@ struct Options {
     std::string ap_password = {};    // empty: open network, unless generate_password is set
     bool generate_password = false;  // random on each portal start
     std::string title = "Flexifi Setup";
-    std::string theme = "modern";         // modern, classic or minimal
-    uint32_t portal_timeout_ms = 300000;  // 0: never
+    std::string theme = "modern";  // modern, classic or minimal
+    // 0: never. Applies only while a network is saved: with none, the portal is the only way in, so
+    // it stays open.
+    uint32_t portal_timeout_ms = 300000;
     uint32_t connect_timeout_ms = 15000;
 };
 
 struct SavedNetwork {
     std::string ssid;
     int priority = 50;
+};
+
+struct ScanNetwork {
+    std::string ssid;
+    int8_t rssi;
+    bool secured;
 };
 
 // Callbacks run on Flexifi's own task, never in an HTTP handler or the event loop, so they may
@@ -70,6 +78,13 @@ class Flexifi {
     WifiState state() const;
     std::string ssid() const;
     std::string ip() const;
+
+    // List nearby networks, strongest first, one entry per name and at most 20. Works with the
+    // portal open or closed, and joins a scan that is already running. If this returns ESP_OK,
+    // `done` runs exactly once on Flexifi's task. It gets ESP_ERR_WIFI_STATE and no networks if a
+    // connection attempt is in progress or cancels the scan. Do not call esp_wifi_scan_start()
+    // yourself.
+    esp_err_t scan(std::function<void(esp_err_t, const std::vector<ScanNetwork>&)> done);
 
     // Passwords are never returned.
     std::vector<SavedNetwork> saved_networks() const;

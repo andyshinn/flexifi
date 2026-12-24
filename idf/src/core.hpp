@@ -15,11 +15,7 @@
 
 namespace flexifi {
 
-struct ScanResult {
-    std::string ssid;
-    int rssi;
-    bool secure;
-};
+using ScanDone = std::function<void(esp_err_t, const std::vector<ScanNetwork>&)>;
 
 // What the setup page needs to know. `connect_*` describe the latest connect() call.
 struct PortalStatus {
@@ -51,6 +47,8 @@ class Core {
         return post({.event = Event::ForgetAll});
     }
 
+    esp_err_t scan(ScanDone done);
+
     bool portal_active() const;
     WifiState state() const;
     std::string ssid() const;
@@ -61,7 +59,7 @@ class Core {
         return options_;
     }
     PortalStatus portal_status() const;
-    std::vector<ScanResult> scan_results() const;
+    std::vector<ScanNetwork> scan_results() const;
     // ESP_ERR_NOT_FINISHED if the last scan was too recent; wait_ms says for how long.
     esp_err_t request_scan(uint32_t& wait_ms);
 
@@ -119,6 +117,9 @@ class Core {
     void run_on_server(void (*work)(Core&));
     void scan_if_possible();
     void collect_scan(bool ok);
+    void finish_scan(esp_err_t err, const std::vector<ScanNetwork>& networks = {});
+    bool scan_has_waiters() const;
+    bool has_saved_networks() const;
 
     Options options_;
     Callbacks callbacks_;
@@ -143,7 +144,8 @@ class Core {
     uint32_t backoff_ms_ = 0;
     int64_t attempt_deadline_ = 0;
     int64_t retry_at_ = 0;
-    int64_t close_portal_at_ = 0;
+    int64_t portal_timeout_at_ = 0;
+    int64_t close_portal_at_ = 0;  // set by a new connection
     bool scan_wanted_ = false;
     bool scan_running_ = false;
     DnsResponder dns_;
@@ -154,7 +156,8 @@ class Core {
     std::string ssid_;
     std::string ip_;
     std::vector<Network> saved_;
-    std::vector<ScanResult> scan_results_;
+    std::vector<ScanNetwork> scan_results_;
+    std::vector<ScanDone> scan_waiters_;
     bool portal_active_ = false;
     bool scanning_ = false;
     int64_t last_scan_ = 0;

@@ -137,10 +137,10 @@ esp_err_t get_networks(httpd_req_t* req) {
     httpd_resp_set_type(req, "application/json");
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     std::string part = "{\"networks\":[";
-    for (const ScanResult& network : core_of(req).scan_results()) {
+    for (const ScanNetwork& network : core_of(req).scan_results()) {
         part += "{\"ssid\":" + json_string(network.ssid) +
                 ",\"rssi\":" + std::to_string(network.rssi) +
-                ",\"secure\":" + (network.secure ? "true" : "false") + "}";
+                ",\"secure\":" + (network.secured ? "true" : "false") + "}";
         if (!send_part(req, part))
             return ESP_FAIL;
         part = ",";

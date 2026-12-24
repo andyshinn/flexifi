@@ -25,6 +25,9 @@ esp_err_t Flexifi::start_portal() {
 esp_err_t Flexifi::stop_portal() {
     return impl_->stop_portal();
 }
+esp_err_t Flexifi::scan(std::function<void(esp_err_t, const std::vector<ScanNetwork>&)> done) {
+    return impl_->scan(std::move(done));
+}
 bool Flexifi::portal_active() const {
     return impl_->portal_active();
 }
