@@ -44,7 +44,7 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: /Users/andy/GitHub/andyshinn/flexifi/src/web/js/portal.js (minified: 19906 bytes)
+// Generated from: /Users/andy/GitHub/andyshinn/flexifi/src/web/js/portal.js (minified: 20891 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -295,7 +295,10 @@ function waitForConnection(ssid, deadline) {
     fetch('/status')
         .then(response => response.json())
         .then(status => {
-            if (status.connect_state === 'connected') {
+            const connected = status.connect_state === 'connected' && status.wifi_state === 'connected';
+            if (connected && status.ssid !== ssid) {
+                updateStatus('failed', 'The device joined another network: ' + status.ssid);
+            } else if (connected) {
                 updateStatus('connected', 'Connected to ' + ssid + '. New address: http://' + status.ip +
                     '/ (join ' + ssid + ' to open it). This setup network will now close.');
             } else if (status.connect_state === 'failed') {
@@ -307,9 +310,23 @@ function waitForConnection(ssid, deadline) {
         .catch(again); // The setup network moves to the new network's channel while connecting
 }
 
+// Resolves once the device has erased its saved networks, and rejects if it could not.
+function checkReset(result) {
+    if (!result.success) throw new Error(result.message);
+    return fetch('/status')
+        .then(response => response.json())
+        .then(status => {
+            if (status.reset_state === 'failed') throw new Error('The device could not erase its settings');
+            if (status.reset_state === 'pending') {
+                return new Promise(resolve => setTimeout(resolve, 500)).then(() => checkReset(result));
+            }
+        });
+}
+
 function resetConfig() {
     if (confirm('Are you sure you want to reset the configuration?')) {
         fetch('/reset', {method: 'POST'})
+            .then(response => wsPath ? null : response.json().then(checkReset))
             .then(() => {
                 updateStatus('ready', 'Configuration reset');
                 document.getElementById('ssid').value = '';
@@ -321,7 +338,10 @@ function resetConfig() {
                     form.reset();
                 }
             })
-            .catch(error => console.error('Reset error:', error));
+            .catch(error => {
+                console.error('Reset error:', error);
+                updateStatus('error', 'Reset failed. Please try again.');
+            });
     }
 }
 

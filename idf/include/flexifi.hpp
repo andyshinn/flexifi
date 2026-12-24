@@ -16,6 +16,7 @@ struct Options {
     // Running server on port 80, owned by the app; it must outlive this object. While active, the
     // portal adds a redirecting 404 handler and seven routes: "/", "/portal", "/scan", "/status",
     // "/networks.json", "/connect" and "/reset". It removes them when it stops.
+    // They answer only on the setup network; elsewhere those URLs, and unknown ones, get a 404.
     httpd_handle_t server = nullptr;
     std::string hostname = {};
     std::string ap_ssid = "Flexifi-Setup";
@@ -56,6 +57,8 @@ struct Callbacks {
 class Flexifi {
   public:
     Flexifi();
+    // Waits for Flexifi's task and the HTTP server. Never destroy it in a Flexifi callback or an
+    // HTTP handler: that deadlocks.
     ~Flexifi();
     Flexifi(const Flexifi&) = delete;
     Flexifi& operator=(const Flexifi&) = delete;
@@ -63,7 +66,7 @@ class Flexifi {
     // Initializes Wi-Fi. Does not connect.
     esp_err_t begin(Options options, Callbacks callbacks);
 
-    // Try saved networks by priority; open the portal if there are none or all fail. After a
+    // Try saved networks by priority, twice; open the portal if there are none or all fail. After a
     // later disconnect, reconnect with backoff and do not open the portal.
     esp_err_t start();
 
@@ -82,12 +85,14 @@ class Flexifi {
     // List nearby networks, strongest first, one entry per name and at most 20. Works with the
     // portal open or closed, and joins a scan that is already running. If this returns ESP_OK,
     // `done` runs exactly once on Flexifi's task. It gets ESP_ERR_WIFI_STATE and no networks if a
-    // connection attempt is in progress or cancels the scan. Do not call esp_wifi_scan_start()
-    // yourself.
+    // connection attempt is in progress or cancels the scan, or
+    // ESP_ERR_TIMEOUT after 15 s without a result. Do not call esp_wifi_scan_start() yourself.
     esp_err_t scan(std::function<void(esp_err_t, const std::vector<ScanNetwork>&)> done);
 
     // Passwords are never returned.
     std::vector<SavedNetwork> saved_networks() const;
+    // Done later on Flexifi's task. If flash cannot be written, the error is logged and the network
+    // stays in saved_networks(). An attempt in progress may still connect, but is not saved.
     esp_err_t forget(const std::string& ssid);
     esp_err_t forget_all();
 

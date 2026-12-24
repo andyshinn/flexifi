@@ -24,6 +24,7 @@ struct PortalStatus {
     std::string ip;
     bool scanning;
     const char* connect_state;  // "none", "connecting", "connected" or "failed"
+    const char* reset_state;    // "none", "pending", "done" or "failed"
 };
 
 // Public methods run on any task: they read the shared state or post a message. Everything else
@@ -43,9 +44,7 @@ class Core {
         return post({.event = Event::StopPortal});
     }
     esp_err_t forget(const std::string& ssid);
-    esp_err_t forget_all() {
-        return post({.event = Event::ForgetAll});
-    }
+    esp_err_t forget_all();
 
     esp_err_t scan(ScanDone done);
 
@@ -91,6 +90,16 @@ class Core {
     struct Attempt {
         Network network;
         uint32_t request = 0;  // connect() call it belongs to; 0: a saved network
+        bool save = true;
+    };
+    // Calls are numbered, so a late result is not taken for that of a newer call.
+    struct Requests {
+        uint32_t latest = 0;
+        uint32_t finished = 0;
+        bool ok = false;
+        const char* state(const char* pending, const char* success) const {
+            return latest == 0 ? "none" : finished != latest ? pending : ok ? success : "failed";
+        }
     };
 
     static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data);
@@ -110,7 +119,8 @@ class Core {
     void link_down();
     void release_radio();
     void set_state(WifiState state, const std::string& ssid = {}, const std::string& ip = {});
-    void finish_request(uint32_t request, bool ok);
+    void finish_request(Requests& requests, uint32_t request, bool ok);
+    void forget_saved(const std::string* ssid, uint32_t request);
 
     void open_portal();
     void close_portal();
@@ -140,12 +150,13 @@ class Core {
     Attempt attempt_;
     size_t next_saved_ = 0;
     bool auto_connect_ = false;
-    bool portal_if_round_fails_ = false;
+    int rounds_before_portal_ = 0;  // 0: do not open it
     uint32_t backoff_ms_ = 0;
     int64_t attempt_deadline_ = 0;
     int64_t retry_at_ = 0;
     int64_t portal_timeout_at_ = 0;
     int64_t close_portal_at_ = 0;  // set by a new connection
+    int64_t scan_deadline_ = 0;    // its events could be lost
     bool scan_wanted_ = false;
     bool scan_running_ = false;
     DnsResponder dns_;
@@ -161,9 +172,8 @@ class Core {
     bool portal_active_ = false;
     bool scanning_ = false;
     int64_t last_scan_ = 0;
-    uint32_t requested_ = 0;  // number of the latest connect() call
-    uint32_t finished_ = 0;   // and of the latest one with a result
-    bool finished_ok_ = false;
+    Requests connects_;
+    Requests resets_;
 };
 
 // portal_http.cpp. Both run on the HTTP server's task, so no request is in progress.

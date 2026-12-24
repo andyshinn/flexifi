@@ -4,7 +4,8 @@
 
 #include "core.hpp"
 #include "esp_log.h"
-#include "lwip/inet.h"
+#include "esp_netif.h"
+#include "esp_timer.h"
 #include "lwip/sockets.h"
 #include "text.hpp"
 
@@ -24,7 +25,8 @@ namespace flexifi {
 namespace {
 
 const char* TAG = "flexifi";
-constexpr size_t kMaxBody = 512;
+constexpr size_t kMaxConnectBody = 512;
+constexpr int64_t kBodyTimeoutUs = 2000000;
 
 struct Theme {
     std::string_view name;
@@ -129,6 +131,8 @@ esp_err_t get_status(httpd_req_t* req) {
     json += status.scanning ? "true" : "false";
     json += ",\"connect_state\":\"";
     json += status.connect_state;
+    json += "\",\"reset_state\":\"";
+    json += status.reset_state;
     json += "\"}";
     return send_json(req, json);
 }
@@ -138,6 +142,8 @@ esp_err_t get_networks(httpd_req_t* req) {
     httpd_resp_set_hdr(req, "Cache-Control", "no-store");
     std::string part = "{\"networks\":[";
     for (const ScanNetwork& network : core_of(req).scan_results()) {
+        if (!valid_utf8(network.ssid))
+            continue;  // JSON cannot carry it
         part += "{\"ssid\":" + json_string(network.ssid) +
                 ",\"rssi\":" + std::to_string(network.rssi) +
                 ",\"secure\":" + (network.secured ? "true" : "false") + "}";
@@ -151,16 +157,54 @@ esp_err_t get_networks(httpd_req_t* req) {
     return httpd_resp_send_chunk(req, nullptr, 0);
 }
 
-esp_err_t post_connect(httpd_req_t* req) {
-    if (req->content_len > kMaxBody)
-        return send_result(req, false, "Request too long");
-    std::string body(req->content_len, '\0');
+// Length of the body, or SIZE_MAX if it is chunked, malformed or over 9999 bytes. Reads the header
+// text because the server cuts Content-Length down to 32 bits.
+size_t body_length(httpd_req_t* req) {
+    if (httpd_req_get_hdr_value_len(req, "Transfer-Encoding") != 0)
+        return SIZE_MAX;
+    char text[5];
+    const esp_err_t err = httpd_req_get_hdr_value_str(req, "Content-Length", text, sizeof(text));
+    if (err == ESP_ERR_NOT_FOUND)
+        return 0;
+    if (err != ESP_OK || text[0] == '\0')
+        return SIZE_MAX;
+    size_t length = 0;
+    for (const char* c = text; *c; c++) {
+        if (*c < '0' || *c > '9')
+            return SIZE_MAX;
+        length = length * 10 + (*c - '0');
+    }
+    return length;
+}
+
+// The server's own timeout is per read, so a slow client could hold it much longer.
+bool read_body(httpd_req_t* req, std::string& body) {
+    const int fd = httpd_req_to_sockfd(req);
+    timeval usual;
+    socklen_t size = sizeof(usual);
+    if (getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &usual, &size) != 0)
+        return false;
+    const int64_t deadline = esp_timer_get_time() + kBodyTimeoutUs;
     for (size_t received = 0; received < body.size();) {
+        const int64_t left_ms = (deadline - esp_timer_get_time()) / 1000;
+        if (left_ms <= 0)
+            return false;
+        const timeval wait = {.tv_sec = static_cast<time_t>(left_ms / 1000),
+                              .tv_usec = static_cast<suseconds_t>(left_ms % 1000 * 1000)};
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
         const int n = httpd_req_recv(req, body.data() + received, body.size() - received);
         if (n <= 0)
-            return ESP_FAIL;
+            return false;
         received += n;
     }
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &usual, sizeof(usual));
+    return true;
+}
+
+esp_err_t post_connect(httpd_req_t* req) {
+    std::string body(body_length(req), '\0');
+    if (!read_body(req, body))
+        return ESP_FAIL;
 
     std::string ssid, password;
     if (!form_field(body, "ssid", ssid) || !form_field(body, "password", password)) {
@@ -183,33 +227,59 @@ esp_err_t post_reset(httpd_req_t* req) {
     return send_result(req, ok, ok ? "Configuration reset" : "Busy. Please try again.");
 }
 
-// Phones probe for internet access on many host names, which our DNS sends here. Redirect to the
-// address the request arrived at: the portal's own, or the station's for a client on that network.
-esp_err_t redirect_to_page(httpd_req_t* req, httpd_err_code_t) {
-    char location[32] = "/";
+bool on_setup_network(httpd_req_t* req) {
+    esp_netif_ip_info_t ap;
     sockaddr_storage local = {};
     socklen_t size = sizeof(local);
-    if (getsockname(httpd_req_to_sockfd(req), reinterpret_cast<sockaddr*>(&local), &size) == 0) {
-        in_addr address = {};
-#if CONFIG_LWIP_IPV6
-        if (local.ss_family == AF_INET6) {
-            const auto& v6 = reinterpret_cast<const sockaddr_in6&>(local).sin6_addr;
-            if (IN6_IS_ADDR_V4MAPPED(&v6))
-                address.s_addr = v6.un.u32_addr[3];
-        }
-#endif
-        if (local.ss_family == AF_INET) {
-            address = reinterpret_cast<const sockaddr_in&>(local).sin_addr;
-        }
-        if (address.s_addr != 0) {
-            snprintf(location, sizeof(location), "http://%s/", inet_ntoa(address));
-        }
+    if (esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF"), &ap) != ESP_OK ||
+        getsockname(httpd_req_to_sockfd(req), reinterpret_cast<sockaddr*>(&local), &size) != 0) {
+        return false;
     }
-    httpd_resp_set_status(req, "302 Found");
-    httpd_resp_set_hdr(req, "Location", location);
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    // iOS only detects a portal if the redirect has a body.
-    return httpd_resp_sendstr(req, "Redirecting to the setup page");
+#if CONFIG_LWIP_IPV6
+    if (local.ss_family == AF_INET6) {
+        const auto& v6 = reinterpret_cast<const sockaddr_in6&>(local).sin6_addr;
+        return IN6_IS_ADDR_V4MAPPED(&v6) && v6.un.u32_addr[3] == ap.ip.addr;
+    }
+#endif
+    return reinterpret_cast<const sockaddr_in&>(local).sin_addr.s_addr == ap.ip.addr;
+}
+
+esp_err_t send_not_found(httpd_req_t* req) {
+    httpd_resp_set_status(req, HTTPD_404);
+    httpd_resp_set_type(req, "text/plain");
+    return httpd_resp_sendstr(req, "Not found");
+}
+
+// Returning ESP_FAIL closes the connection. After ESP_OK the server would first read the rest of an
+// unread body, however long, while every other request waits.
+template <auto Handler, size_t MaxBody = 0>
+esp_err_t portal_route(httpd_req_t* req) {
+    const size_t body = body_length(req);
+    if (!on_setup_network(req)) {
+        const esp_err_t err = send_not_found(req);
+        return body == 0 ? err : ESP_FAIL;
+    }
+    return body <= MaxBody ? Handler(req) : ESP_FAIL;
+}
+
+// Phones probe for internet access on many host names, which our DNS sends here.
+esp_err_t handle_unknown_url(httpd_req_t* req, httpd_err_code_t) {
+    const bool has_body = body_length(req) != 0;  // read now: a response discards the headers
+    esp_err_t err;
+    if (on_setup_network(req)) {
+        esp_netif_ip_info_t ap;
+        esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey("WIFI_AP_DEF"), &ap);
+        char location[32];
+        snprintf(location, sizeof(location), "http://" IPSTR "/", IP2STR(&ap.ip));
+        httpd_resp_set_status(req, "302 Found");
+        httpd_resp_set_hdr(req, "Location", location);
+        httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+        // iOS only detects a portal if the redirect has a body.
+        err = httpd_resp_sendstr(req, "Redirecting to the setup page");
+    } else {
+        err = send_not_found(req);
+    }
+    return has_body ? ESP_FAIL : err;
 }
 
 struct Route {
@@ -219,13 +289,13 @@ struct Route {
 };
 
 constexpr Route kRoutes[] = {
-    {"/", HTTP_GET, get_page},
-    {"/portal", HTTP_GET, get_page},
-    {"/scan", HTTP_GET, get_scan},
-    {"/status", HTTP_GET, get_status},
-    {"/networks.json", HTTP_GET, get_networks},
-    {"/connect", HTTP_POST, post_connect},
-    {"/reset", HTTP_POST, post_reset},
+    {"/", HTTP_GET, portal_route<get_page>},
+    {"/portal", HTTP_GET, portal_route<get_page>},
+    {"/scan", HTTP_GET, portal_route<get_scan>},
+    {"/status", HTTP_GET, portal_route<get_status>},
+    {"/networks.json", HTTP_GET, portal_route<get_networks>},
+    {"/connect", HTTP_POST, portal_route<post_connect, kMaxConnectBody>},
+    {"/reset", HTTP_POST, portal_route<post_reset>},
 };
 
 }  // namespace
@@ -245,7 +315,7 @@ void register_routes(Core& core) {
             ESP_LOGE(TAG, "route %s: %s", route.uri, esp_err_to_name(err));
         }
     }
-    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, redirect_to_page);
+    httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, handle_unknown_url);
 }
 
 void unregister_routes(Core& core) {

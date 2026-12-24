@@ -24,23 +24,20 @@ extern "C" void app_main() {
     httpd_handle_t server = nullptr;
     ESP_ERROR_CHECK(httpd_start(&server, &config));
 
-    ESP_ERROR_CHECK(
-        wifi.begin({.server = server, .hostname = "flexifi", .ap_ssid = "Flexifi-Setup"},
-                   {
-                       .portal_started =
-                           [](const std::string& ssid, const std::string&) {
-                               ESP_LOGI(TAG, "join '%s' to set up Wi-Fi", ssid.c_str());
-                           },
-                       .portal_stopped = [] { ESP_LOGI(TAG, "portal stopped"); },
-                       .connected =
-                           [](const std::string& ssid, const std::string& ip) {
-                               ESP_LOGI(TAG, "connected to '%s' as %s", ssid.c_str(), ip.c_str());
-                           },
-                       .disconnected = [] { ESP_LOGI(TAG, "disconnected"); },
-                       .connect_failed =
-                           [](const std::string& ssid) {
-                               ESP_LOGW(TAG, "could not connect to '%s'", ssid.c_str());
-                           },
-                   }));
+    ESP_ERROR_CHECK(wifi.begin(
+        {.server = server, .hostname = "flexifi", .ap_ssid = "Flexifi-Setup"},
+        {
+            .portal_started =
+                [](const std::string& ssid, const std::string&) {
+                    ESP_LOGI(TAG, "join '%s' to set up Wi-Fi", ssid.c_str());
+                },
+            .portal_stopped = [] { ESP_LOGI(TAG, "portal stopped"); },
+            .connected =
+                [](const std::string&, const std::string& ip) {
+                    ESP_LOGI(TAG, "connected as %s", ip.c_str());
+                },
+            .disconnected = [] { ESP_LOGI(TAG, "disconnected"); },
+            .connect_failed = [](const std::string&) { ESP_LOGW(TAG, "could not connect"); },
+        }));
     ESP_ERROR_CHECK(wifi.start());
 }

@@ -249,7 +249,7 @@ To use a checkout in your own project, add it to `EXTRA_COMPONENT_DIRS`. The fol
 What it does:
 
 - Saves up to 10 networks in NVS, each only after it has connected. It tries them by priority, newest
-  first when equal, and opens the setup portal if there are none or all fail.
+  first when equal, and opens the setup portal if there are none or all fail twice.
 - Reconnects after a drop with a growing delay of up to 60 seconds, without opening the portal. While the
   portal is open, it retries saved networks only when nobody has joined the portal.
 - Shares your `esp_http_server`. The portal adds its routes and a redirecting 404 handler while it is

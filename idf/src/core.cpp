@@ -8,6 +8,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "text.hpp"
 
 namespace flexifi {
 namespace {
@@ -17,12 +18,15 @@ const char* TAG = "flexifi";
 constexpr int kQueueLength = 16;
 constexpr int kReservedForEvents = 6;
 constexpr uint32_t kTaskStack = 6144;  // app callbacks run on it too
+// The first scan after a reset sometimes misses a network that is there.
+constexpr int kRoundsBeforePortal = 2;
 constexpr uint32_t kMinBackoffMs = 1000;
 constexpr uint32_t kMaxBackoffMs = 60000;
 constexpr uint32_t kPortalInUseRetryMs = 10000;
 constexpr uint32_t kPortalLingerMs = 15000;
 constexpr uint32_t kDisconnectTimeoutMs = 3000;
 constexpr uint32_t kScanIntervalMs = 5000;
+constexpr uint32_t kScanTimeoutMs = 15000;
 constexpr size_t kMaxScanResults = 20;
 
 int64_t now_ms() {
@@ -196,10 +200,10 @@ esp_err_t Core::connect(const std::string& ssid, const std::string& password) {
     memcpy(message.ssid, ssid.data(), ssid.size());
     memcpy(message.password, password.data(), password.size());
     std::lock_guard lock(mutex_);
-    message.value = requested_ + 1;
+    message.value = connects_.latest + 1;
     const esp_err_t err = post(message);
     if (err == ESP_OK)
-        requested_++;
+        connects_.latest++;
     return err;
 }
 
@@ -215,6 +219,14 @@ esp_err_t Core::forget(const std::string& ssid) {
     Message message{.event = Event::Forget};
     memcpy(message.ssid, ssid.data(), ssid.size());
     return post(message);
+}
+
+esp_err_t Core::forget_all() {
+    std::lock_guard lock(mutex_);
+    const esp_err_t err = post({.event = Event::ForgetAll, .value = resets_.latest + 1});
+    if (err == ESP_OK)
+        resets_.latest++;
+    return err;
 }
 
 bool Core::portal_active() const {
@@ -247,11 +259,12 @@ std::vector<SavedNetwork> Core::saved_networks() const {
 
 PortalStatus Core::portal_status() const {
     std::lock_guard lock(mutex_);
-    const char* connect = requested_ == 0           ? "none"
-                          : finished_ != requested_ ? "connecting"
-                          : finished_ok_            ? "connected"
-                                                    : "failed";
-    return {state_, ssid_, ip_, scanning_, connect};
+    return {state_,
+            ssid_,
+            ip_,
+            scanning_,
+            connects_.state("connecting", "connected"),
+            resets_.state("pending", "done")};
 }
 
 std::vector<ScanNetwork> Core::scan_results() const {
@@ -312,7 +325,8 @@ void Core::run() {
 
 TickType_t Core::ticks_to_deadline() const {
     int64_t next = INT64_MAX;
-    for (int64_t deadline : {attempt_deadline_, retry_at_, portal_timeout_at_, close_portal_at_}) {
+    for (int64_t deadline :
+         {attempt_deadline_, retry_at_, portal_timeout_at_, close_portal_at_, scan_deadline_}) {
         if (deadline != 0)
             next = std::min(next, deadline);
     }
@@ -331,9 +345,30 @@ void Core::check_deadlines() {
             disconnecting_ = false;
             connect_now();
         } else {
-            ESP_LOGW(TAG, "connecting to '%s' timed out", attempt_.network.ssid.c_str());
+            if (radio_busy_) {
+                ESP_LOGW(TAG,
+                         "connecting to '%s' timed out",
+                         printable(attempt_.network.ssid).c_str());
+            }
             attempt_failed();
         }
+    }
+    if (scan_deadline_ != 0 && now >= scan_deadline_) {
+        ESP_LOGE(TAG, "scan timed out");
+        scan_deadline_ = 0;
+        if (scan_running_) {
+            esp_wifi_scan_stop();
+        } else {  // it was waiting for a "disconnected" event
+            radio_busy_ = false;
+            disconnecting_ = false;
+        }
+        scan_running_ = false;
+        scan_wanted_ = false;
+        {
+            std::lock_guard lock(mutex_);
+            scanning_ = false;
+        }
+        finish_scan(ESP_ERR_TIMEOUT);
     }
     if (portal_timeout_at_ != 0 && now >= portal_timeout_at_) {
         // With nothing saved, the next saved network comes from a connection, which closes the
@@ -359,7 +394,7 @@ void Core::handle(const Message& message) {
         case Event::Start:
             auto_connect_ = true;
             backoff_ms_ = kMinBackoffMs;
-            portal_if_round_fails_ = link_ != Link::Connected;
+            rounds_before_portal_ = link_ == Link::Connected ? 0 : kRoundsBeforePortal;
             if (link_ == Link::Idle)
                 begin_round();
             break;
@@ -384,19 +419,14 @@ void Core::handle(const Message& message) {
             close_portal();
             break;
 
-        case Event::Forget:
-        case Event::ForgetAll: {
-            std::vector<Network> networks;
-            {
-                std::lock_guard lock(mutex_);
-                std::erase_if(saved_, [&](const Network& n) {
-                    return message.event == Event::ForgetAll || n.ssid == message.ssid;
-                });
-                networks = saved_;
-            }
-            store_networks(networks);
+        case Event::Forget: {
+            const std::string ssid = message.ssid;
+            forget_saved(&ssid, 0);
             break;
         }
+        case Event::ForgetAll:
+            forget_saved(nullptr, message.value);
+            break;
 
         case Event::Scan:
             // A scan() whose scan ended before this message was handled already has its result.
@@ -415,7 +445,7 @@ void Core::handle(const Message& message) {
             } else if (link_ == Link::Connecting) {
                 ESP_LOGW(TAG,
                          "connecting to '%s' failed, reason %u",
-                         attempt_.network.ssid.c_str(),
+                         printable(attempt_.network.ssid).c_str(),
                          static_cast<unsigned>(message.value));
                 attempt_failed();
             } else if (link_ == Link::Connected) {
@@ -450,7 +480,7 @@ void Core::begin_round() {
     retry_at_ = 0;
     next_saved_ = 0;
     if (!has_saved_networks()) {
-        portal_if_round_fails_ = false;
+        rounds_before_portal_ = 0;
         open_portal();
     } else {
         try_next_saved();
@@ -468,10 +498,8 @@ void Core::try_next_saved() {
         begin_attempt(std::move(attempt));
         return;
     }
-    if (portal_if_round_fails_) {
-        portal_if_round_fails_ = false;
+    if (rounds_before_portal_ > 0 && --rounds_before_portal_ == 0)
         open_portal();
-    }
     schedule_retry();
 }
 
@@ -485,6 +513,7 @@ void Core::schedule_retry() {
 void Core::begin_attempt(Attempt attempt) {
     attempt_ = std::move(attempt);
     retry_at_ = 0;
+    close_portal_at_ = 0;
     set_state(WifiState::Connecting, attempt_.network.ssid);
     if (radio_busy_) {
         // Wait for the old connection's "disconnected" event, or it would look like this one
@@ -501,6 +530,7 @@ void Core::connect_now() {
     if (scan_running_) {
         esp_wifi_scan_stop();
         scan_running_ = false;
+        scan_deadline_ = 0;
         // scan_if_possible() then reports the error to scan() callers.
         scan_wanted_ = portal_active() || scan_has_waiters();
         std::lock_guard lock(mutex_);
@@ -508,7 +538,7 @@ void Core::connect_now() {
     }
 
     const Network& network = attempt_.network;
-    ESP_LOGI(TAG, "connecting to '%s'", network.ssid.c_str());
+    ESP_LOGI(TAG, "connecting to '%s'", printable(network.ssid).c_str());
     link_ = Link::Connecting;
     attempt_deadline_ = now_ms() + options_.connect_timeout_ms;
 
@@ -529,7 +559,8 @@ void Core::connect_now() {
         radio_busy_ = true;
     } else {
         ESP_LOGE(TAG, "esp_wifi_connect: %s", esp_err_to_name(err));
-        attempt_failed();
+        // Fail from the main loop: a list of saved networks must not become a recursion.
+        attempt_deadline_ = now_ms();
     }
 }
 
@@ -543,8 +574,8 @@ void Core::attempt_failed() {
         try_next_saved();
         return;
     }
-    finish_request(attempt_.request, false);
-    if (portal_if_round_fails_ || has_saved_networks())
+    finish_request(connects_, attempt_.request, false);
+    if (rounds_before_portal_ > 0 || has_saved_networks())
         schedule_retry();
     if (callbacks_.connect_failed)
         callbacks_.connect_failed(attempt_.network.ssid);
@@ -559,23 +590,26 @@ void Core::link_up(uint32_t ip) {
     if (link_ == Link::Connected)
         return;  // only the address changed
 
-    ESP_LOGI(TAG, "connected to '%s', address %s", ssid.c_str(), text);
+    ESP_LOGI(TAG, "connected to '%s', address %s", printable(ssid).c_str(), text);
     link_ = Link::Connected;
     attempt_deadline_ = 0;
     auto_connect_ = true;
-    portal_if_round_fails_ = false;
+    rounds_before_portal_ = 0;
     backoff_ms_ = kMinBackoffMs;
 
-    if (attempt_.request != 0) {
+    if (attempt_.request != 0 && attempt_.save) {
         std::vector<Network> networks;
         {
             std::lock_guard lock(mutex_);
             upsert(saved_, ssid, attempt_.network.password);
             networks = saved_;
         }
-        store_networks(networks);
-        finish_request(attempt_.request, true);
+        if (store_networks(networks) != ESP_OK) {
+            ESP_LOGE(TAG, "'%s' is lost at the next restart", printable(ssid).c_str());
+        }
     }
+    if (attempt_.request != 0)
+        finish_request(connects_, attempt_.request, true);
     if (portal_active())
         close_portal_at_ = now_ms() + kPortalLingerMs;
     if (callbacks_.connected)
@@ -584,6 +618,7 @@ void Core::link_up(uint32_t ip) {
 
 void Core::link_down() {
     link_ = Link::Idle;
+    close_portal_at_ = 0;
     set_state(WifiState::Disconnected);
     if (callbacks_.disconnected)
         callbacks_.disconnected();
@@ -603,10 +638,31 @@ void Core::set_state(WifiState state, const std::string& ssid, const std::string
     ip_ = ip;
 }
 
-void Core::finish_request(uint32_t request, bool ok) {
+void Core::finish_request(Requests& requests, uint32_t request, bool ok) {
     std::lock_guard lock(mutex_);
-    finished_ = request;
-    finished_ok_ = ok;
+    requests.finished = request;
+    requests.ok = ok;
+}
+
+// Without an ssid, forgets everything.
+void Core::forget_saved(const std::string* ssid, uint32_t request) {
+    if (!ssid || attempt_.network.ssid == *ssid)
+        attempt_.save = false;
+
+    std::vector<Network> networks;
+    if (ssid) {
+        std::lock_guard lock(mutex_);
+        networks = saved_;
+        std::erase_if(networks, [&](const Network& n) { return n.ssid == *ssid; });
+    }
+    // On failure keep the list as it is in flash, so that it shows what is still saved.
+    const bool ok = store_networks(networks) == ESP_OK;
+    if (ok) {
+        std::lock_guard lock(mutex_);
+        saved_ = std::move(networks);
+    }
+    if (request != 0)
+        finish_request(resets_, request, ok);
 }
 
 // ---------------------------------------------------------------- portal
@@ -648,7 +704,10 @@ void Core::open_portal() {
     }
     run_on_server(register_routes);
     portal_timeout_at_ = options_.portal_timeout_ms ? now_ms() + options_.portal_timeout_ms : 0;
-    ESP_LOGI(TAG, "portal started: network '%s', %s", options_.ap_ssid.c_str(), portal_uri_);
+    ESP_LOGI(TAG,
+             "portal started: network '%s', %s",
+             printable(options_.ap_ssid).c_str(),
+             portal_uri_);
     if (callbacks_.portal_started)
         callbacks_.portal_started(options_.ap_ssid, password);
 }
@@ -699,14 +758,23 @@ void Core::scan_if_possible() {
     if (link_ == Link::Stopping || link_ == Link::Connecting) {
         // The portal's scan waits for the attempt to end; scan() callers are told now.
         scan_wanted_ = scan_wanted_ && portal_active();
+        scan_deadline_ = 0;
         finish_scan(ESP_ERR_WIFI_STATE);
         return;
     }
-    if (!scan_wanted_ || disconnecting_)
+    if (!scan_wanted_) {
+        scan_deadline_ = 0;
         return;
+    }
+    if (disconnecting_) {
+        if (scan_deadline_ == 0)
+            scan_deadline_ = now_ms() + kScanTimeoutMs;
+        return;
+    }
     scan_wanted_ = false;
     const esp_err_t err = esp_wifi_scan_start(nullptr, false);
     scan_running_ = err == ESP_OK;
+    scan_deadline_ = scan_running_ ? now_ms() + kScanTimeoutMs : 0;
     {
         std::lock_guard lock(mutex_);
         scanning_ = scan_running_;
@@ -744,6 +812,7 @@ void Core::collect_scan(bool ok) {
         return;  // stopped by connect_now()
 
     scan_running_ = false;
+    scan_deadline_ = 0;
     ESP_LOGI(TAG, "scan found %u networks", static_cast<unsigned>(networks.size()));
     {
         std::lock_guard lock(mutex_);

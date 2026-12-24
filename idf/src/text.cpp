@@ -50,6 +50,44 @@ std::string json_string(std::string_view text) {
     return out;
 }
 
+bool valid_utf8(std::string_view text) {
+    for (size_t i = 0; i < text.size();) {
+        const auto byte = [&](size_t at) { return static_cast<unsigned char>(text[at]); };
+        const unsigned char first = byte(i);
+        const size_t size = first < 0x80   ? 1
+                            : first < 0xC2 ? 0
+                            : first < 0xE0 ? 2
+                            : first < 0xF0 ? 3
+                            : first < 0xF5 ? 4
+                                           : 0;
+        if (size == 0 || i + size > text.size())
+            return false;
+        for (size_t k = 1; k < size; k++) {
+            if ((byte(i + k) & 0xC0) != 0x80)
+                return false;
+        }
+        if (size > 2) {
+            // Overlong forms, surrogates, and values above U+10FFFF.
+            const unsigned char second = byte(i + 1);
+            if ((first == 0xE0 && second < 0xA0) || (first == 0xED && second > 0x9F) ||
+                (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F)) {
+                return false;
+            }
+        }
+        i += size;
+    }
+    return true;
+}
+
+std::string printable(std::string_view text) {
+    std::string out(text);
+    for (char& c : out) {
+        if (static_cast<unsigned char>(c) < 0x20 || c == 0x7F)
+            c = '?';
+    }
+    return out;
+}
+
 static int hex_digit(char c) {
     if (c >= '0' && c <= '9')
         return c - '0';
