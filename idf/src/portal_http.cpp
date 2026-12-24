@@ -163,6 +163,9 @@ size_t body_length(httpd_req_t* req) {
     if (httpd_req_get_hdr_value_len(req, "Transfer-Encoding") != 0)
         return SIZE_MAX;
     char text[5];
+    // ESP-IDF does not report a value cut short by one byte, so check the length first.
+    if (httpd_req_get_hdr_value_len(req, "Content-Length") >= sizeof(text))
+        return SIZE_MAX;
     const esp_err_t err = httpd_req_get_hdr_value_str(req, "Content-Length", text, sizeof(text));
     if (err == ESP_ERR_NOT_FOUND)
         return 0;
