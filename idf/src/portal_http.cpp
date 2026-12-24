@@ -143,7 +143,7 @@ esp_err_t get_networks(httpd_req_t* req) {
     std::string part = "{\"networks\":[";
     for (const ScanNetwork& network : core_of(req).scan_results()) {
         if (!valid_utf8(network.ssid))
-            continue;  // JSON cannot carry it
+            continue;  // the page could not send this name back unchanged
         part += "{\"ssid\":" + json_string(network.ssid) +
                 ",\"rssi\":" + std::to_string(network.rssi) +
                 ",\"secure\":" + (network.secured ? "true" : "false") + "}";

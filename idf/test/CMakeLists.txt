@@ -1,0 +1,17 @@
+# Host tests for the ESP-IDF component. From the repository root:
+#   cmake -S idf/test -B build/idf-test && cmake --build build/idf-test && ctest --test-dir build/idf-test --output-on-failure
+cmake_minimum_required(VERSION 3.22)
+project(flexifi_host_tests CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+enable_testing()
+
+set(core ${CMAKE_CURRENT_SOURCE_DIR}/../src/core.cpp CACHE FILEPATH "core.cpp to test")
+add_executable(flexifi_test
+    flexifi_test.cpp ${core} ../src/network_store.cpp ../src/text.cpp)
+target_include_directories(flexifi_test PRIVATE fake ../include ../src)
+target_compile_options(flexifi_test PRIVATE
+    -Wall -Wextra -Wno-missing-field-initializers -Werror -fsanitize=address,undefined)
+target_link_options(flexifi_test PRIVATE -fsanitize=address,undefined)
+add_test(NAME flexifi COMMAND flexifi_test)

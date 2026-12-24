@@ -83,10 +83,11 @@ class Flexifi {
     std::string ip() const;
 
     // List nearby networks, strongest first, one entry per name and at most 20. Works with the
-    // portal open or closed, and joins a scan that is already running. If this returns ESP_OK,
-    // `done` runs exactly once on Flexifi's task. It gets ESP_ERR_WIFI_STATE and no networks if a
-    // connection attempt is in progress or cancels the scan, or
-    // ESP_ERR_TIMEOUT after 15 s without a result. Do not call esp_wifi_scan_start() yourself.
+    // portal open or closed, and joins a scan that is already running. Returns ESP_ERR_NO_MEM if
+    // too many calls are waiting. If this returns ESP_OK, `done` runs exactly once on Flexifi's
+    // task. It gets ESP_ERR_WIFI_STATE and no networks if a connection attempt is in progress or
+    // cancels the scan, or ESP_ERR_TIMEOUT after 15 s without a result. Do not call
+    // esp_wifi_scan_start() yourself.
     esp_err_t scan(std::function<void(esp_err_t, const std::vector<ScanNetwork>&)> done);
 
     // Passwords are never returned.

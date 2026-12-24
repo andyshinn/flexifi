@@ -28,6 +28,7 @@ constexpr uint32_t kDisconnectTimeoutMs = 3000;
 constexpr uint32_t kScanIntervalMs = 5000;
 constexpr uint32_t kScanTimeoutMs = 15000;
 constexpr size_t kMaxScanResults = 20;
+constexpr size_t kMaxScanWaiters = 8;
 
 int64_t now_ms() {
     return esp_timer_get_time() / 1000;
@@ -290,6 +291,9 @@ esp_err_t Core::scan(ScanDone done) {
     if (!done)
         return ESP_ERR_INVALID_ARG;
     std::lock_guard lock(mutex_);
+    // The queue does not limit these: its messages are handled long before the scan ends.
+    if (scan_waiters_.size() >= kMaxScanWaiters)
+        return ESP_ERR_NO_MEM;
     const esp_err_t err = post({.event = Event::Scan});
     if (err == ESP_OK)
         scan_waiters_.push_back(std::move(done));
@@ -372,7 +376,7 @@ void Core::check_deadlines() {
     }
     if (portal_timeout_at_ != 0 && now >= portal_timeout_at_) {
         // With nothing saved, the next saved network comes from a connection, which closes the
-        // portal itself.
+        // portal itself or, if it drops too soon, sets a new timeout.
         portal_timeout_at_ = 0;
         if (has_saved_networks())
             close_portal();
@@ -513,7 +517,7 @@ void Core::schedule_retry() {
 void Core::begin_attempt(Attempt attempt) {
     attempt_ = std::move(attempt);
     retry_at_ = 0;
-    close_portal_at_ = 0;
+    cancel_linger();
     set_state(WifiState::Connecting, attempt_.network.ssid);
     if (radio_busy_) {
         // Wait for the old connection's "disconnected" event, or it would look like this one
@@ -618,7 +622,7 @@ void Core::link_up(uint32_t ip) {
 
 void Core::link_down() {
     link_ = Link::Idle;
-    close_portal_at_ = 0;
+    cancel_linger();
     set_state(WifiState::Disconnected);
     if (callbacks_.disconnected)
         callbacks_.disconnected();
@@ -732,6 +736,16 @@ void Core::close_portal() {
     ESP_LOGI(TAG, "portal stopped");
     if (callbacks_.portal_stopped)
         callbacks_.portal_stopped();
+}
+
+// The new connection did not last, so the portal stays. Its timeout may have passed while nothing
+// was saved, and without one a client on the setup network would hold off retries forever.
+void Core::cancel_linger() {
+    if (close_portal_at_ == 0)
+        return;
+    close_portal_at_ = 0;
+    if (portal_timeout_at_ == 0 && options_.portal_timeout_ms)
+        portal_timeout_at_ = now_ms() + options_.portal_timeout_ms;
 }
 
 // esp_http_server does not lock its handler table, so it may only change between requests.

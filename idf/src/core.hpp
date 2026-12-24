@@ -124,6 +124,7 @@ class Core {
 
     void open_portal();
     void close_portal();
+    void cancel_linger();
     void run_on_server(void (*work)(Core&));
     void scan_if_possible();
     void collect_scan(bool ok);

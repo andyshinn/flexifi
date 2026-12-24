@@ -7,7 +7,7 @@ namespace flexifi {
 
 std::string html_escape(std::string_view text);
 
-// Quoted JSON string. Bytes from 0x80 up are passed through.
+// Quoted JSON string. Bytes that are not valid UTF-8 become U+FFFD.
 std::string json_string(std::string_view text);
 
 bool valid_utf8(std::string_view text);

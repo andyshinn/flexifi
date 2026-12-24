@@ -31,11 +31,43 @@ std::string html_escape(std::string_view text) {
     return out;
 }
 
+// Bytes in the character that `text` starts with, or 0 if it is not valid UTF-8.
+static size_t utf8_size(std::string_view text) {
+    const auto byte = [&](size_t at) { return static_cast<unsigned char>(text[at]); };
+    const unsigned char first = byte(0);
+    const size_t size = first < 0x80   ? 1
+                        : first < 0xC2 ? 0
+                        : first < 0xE0 ? 2
+                        : first < 0xF0 ? 3
+                        : first < 0xF5 ? 4
+                                       : 0;
+    if (size == 0 || size > text.size())
+        return 0;
+    for (size_t i = 1; i < size; i++) {
+        if ((byte(i) & 0xC0) != 0x80)
+            return 0;
+    }
+    if (size > 2) {
+        // Overlong forms, surrogates, and values above U+10FFFF.
+        const unsigned char second = byte(1);
+        if ((first == 0xE0 && second < 0xA0) || (first == 0xED && second > 0x9F) ||
+            (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F)) {
+            return 0;
+        }
+    }
+    return size;
+}
+
 std::string json_string(std::string_view text) {
     std::string out = "\"";
     out.reserve(text.size() + 2);
-    for (char c : text) {
-        if (c == '"' || c == '\\') {
+    while (!text.empty()) {
+        const char c = text.front();
+        size_t size = utf8_size(text);
+        if (size == 0) {
+            out += "\xEF\xBF\xBD";
+            size = 1;
+        } else if (c == '"' || c == '\\') {
             out += '\\';
             out += c;
         } else if (static_cast<unsigned char>(c) < 0x20) {
@@ -43,38 +75,20 @@ std::string json_string(std::string_view text) {
             snprintf(hex, sizeof(hex), "\\u%04x", c);
             out += hex;
         } else {
-            out += c;
+            out += text.substr(0, size);
         }
+        text.remove_prefix(size);
     }
     out += '"';
     return out;
 }
 
 bool valid_utf8(std::string_view text) {
-    for (size_t i = 0; i < text.size();) {
-        const auto byte = [&](size_t at) { return static_cast<unsigned char>(text[at]); };
-        const unsigned char first = byte(i);
-        const size_t size = first < 0x80   ? 1
-                            : first < 0xC2 ? 0
-                            : first < 0xE0 ? 2
-                            : first < 0xF0 ? 3
-                            : first < 0xF5 ? 4
-                                           : 0;
-        if (size == 0 || i + size > text.size())
+    while (!text.empty()) {
+        const size_t size = utf8_size(text);
+        if (size == 0)
             return false;
-        for (size_t k = 1; k < size; k++) {
-            if ((byte(i + k) & 0xC0) != 0x80)
-                return false;
-        }
-        if (size > 2) {
-            // Overlong forms, surrogates, and values above U+10FFFF.
-            const unsigned char second = byte(i + 1);
-            if ((first == 0xE0 && second < 0xA0) || (first == 0xED && second > 0x9F) ||
-                (first == 0xF0 && second < 0x90) || (first == 0xF4 && second > 0x8F)) {
-                return false;
-            }
-        }
-        i += size;
+        text.remove_prefix(size);
     }
     return true;
 }

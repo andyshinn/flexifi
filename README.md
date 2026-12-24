@@ -263,6 +263,8 @@ What it does:
 Your server needs port 80, seven free slots in `max_uri_handlers`, and `lru_purge_enable = true`.
 Set `CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024`, because some browsers send long headers.
 
+The host tests in `idf/test` need only CMake and a C++20 compiler; its `CMakeLists.txt` has the command.
+
 Not supported in the ESP-IDF component:
 
 - Custom parameters
