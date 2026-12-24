@@ -1,0 +1,82 @@
+#pragma once
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+#include "esp_err.h"
+#include "esp_http_server.h"
+
+namespace flexifi {
+
+enum class WifiState : uint8_t { Disconnected, Connecting, Connected };
+
+struct Options {
+    // Running server owned by the app. The portal adds its routes ("/", "/portal", "/portal/ws",
+    // and so on) and a redirecting 404 handler while active, and removes them when it stops.
+    httpd_handle_t server = nullptr;
+    std::string hostname;
+    std::string ap_ssid = "Flexifi-Setup";
+    std::string ap_password;            // empty: open network, unless generate_password is set
+    bool generate_password = false;     // random on each portal start
+    std::string title = "Flexifi Setup";
+    std::string theme = "modern";       // modern, classic or minimal
+    uint32_t portal_timeout_ms = 300000;  // 0: never
+    uint32_t connect_timeout_ms = 15000;
+};
+
+struct SavedNetwork {
+    std::string ssid;
+    int priority = 50;
+};
+
+// Callbacks run on Flexifi's own task, never in an HTTP handler or the event loop, so they may
+// call back into Flexifi.
+struct Callbacks {
+    std::function<void(const std::string& ap_ssid, const std::string& ap_password)> portal_started;
+    std::function<void()> portal_stopped;
+    std::function<void(const std::string& ssid, const std::string& ip)> connected;
+    std::function<void()> disconnected;
+    std::function<void(const std::string& ssid)> connect_failed;
+};
+
+// One instance per device. The app must first init NVS, esp_netif and the default event loop.
+// Methods are safe to call from any task and do not wait for the network.
+class Flexifi {
+  public:
+    Flexifi();
+    ~Flexifi();
+    Flexifi(const Flexifi&) = delete;
+    Flexifi& operator=(const Flexifi&) = delete;
+
+    // Initializes Wi-Fi. Does not connect.
+    esp_err_t begin(Options options, Callbacks callbacks);
+
+    // Try saved networks by priority; open the portal if there are none or all fail. After a
+    // later disconnect, reconnect with backoff and do not open the portal.
+    esp_err_t start();
+
+    // Connect, and save the network only once it works. Used by the portal and by Improv.
+    // The result arrives through connected or connect_failed.
+    esp_err_t connect(const std::string& ssid, const std::string& password);
+
+    esp_err_t start_portal();
+    esp_err_t stop_portal();
+    bool portal_active() const;
+
+    WifiState state() const;
+    std::string ssid() const;
+    std::string ip() const;
+
+    // Passwords are never returned.
+    std::vector<SavedNetwork> saved_networks() const;
+    esp_err_t forget(const std::string& ssid);
+    esp_err_t forget_all();
+
+  private:
+    struct Impl;
+    Impl* impl_;
+};
+
+}  // namespace flexifi
