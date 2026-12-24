@@ -13,15 +13,16 @@ namespace flexifi {
 enum class WifiState : uint8_t { Disconnected, Connecting, Connected };
 
 struct Options {
-    // Running server owned by the app. The portal adds its routes ("/", "/portal", "/portal/ws",
-    // and so on) and a redirecting 404 handler while active, and removes them when it stops.
+    // Running server on port 80, owned by the app; it must outlive this object. While active, the
+    // portal adds a redirecting 404 handler and seven routes: "/", "/portal", "/scan", "/status",
+    // "/networks.json", "/connect" and "/reset". It removes them when it stops.
     httpd_handle_t server = nullptr;
-    std::string hostname;
+    std::string hostname = {};
     std::string ap_ssid = "Flexifi-Setup";
-    std::string ap_password;            // empty: open network, unless generate_password is set
-    bool generate_password = false;     // random on each portal start
+    std::string ap_password = {};    // empty: open network, unless generate_password is set
+    bool generate_password = false;  // random on each portal start
     std::string title = "Flexifi Setup";
-    std::string theme = "modern";       // modern, classic or minimal
+    std::string theme = "modern";         // modern, classic or minimal
     uint32_t portal_timeout_ms = 300000;  // 0: never
     uint32_t connect_timeout_ms = 15000;
 };
@@ -34,11 +35,12 @@ struct SavedNetwork {
 // Callbacks run on Flexifi's own task, never in an HTTP handler or the event loop, so they may
 // call back into Flexifi.
 struct Callbacks {
-    std::function<void(const std::string& ap_ssid, const std::string& ap_password)> portal_started;
-    std::function<void()> portal_stopped;
-    std::function<void(const std::string& ssid, const std::string& ip)> connected;
-    std::function<void()> disconnected;
-    std::function<void(const std::string& ssid)> connect_failed;
+    std::function<void(const std::string& ap_ssid, const std::string& ap_password)> portal_started =
+        nullptr;
+    std::function<void()> portal_stopped = nullptr;
+    std::function<void(const std::string& ssid, const std::string& ip)> connected = nullptr;
+    std::function<void()> disconnected = nullptr;
+    std::function<void(const std::string& ssid)> connect_failed = nullptr;
 };
 
 // One instance per device. The app must first init NVS, esp_netif and the default event loop.

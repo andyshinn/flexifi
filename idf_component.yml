@@ -2,6 +2,8 @@ version: "2.0.0"
 description: Captive portal and saved-network manager for ESP32
 url: https://github.com/andyshinn/flexifi
 license: MIT
+targets:
+  - esp32
+  - esp32s3
 dependencies:
   idf: ">=6.1"
-  bblanchon/arduinojson: "~7.4.3"

@@ -44,14 +44,19 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: /Users/andy/GitHub/andyshinn/flexifi/src/web/js/portal.js (minified: 17578 bytes)
+// Generated from: /Users/andy/GitHub/andyshinn/flexifi/src/web/js/portal.js (minified: 19906 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
+// The page may set flexifiWsPath before this script. An empty path means the server has no
+// WebSocket, and the page polls /status instead.
+const wsPath = window.flexifiWsPath === undefined ? '/ws' : window.flexifiWsPath;
+
 function initWebSocket() {
+    if (!wsPath) return;
     if ('WebSocket' in window) {
         console.log('Initializing WebSocket connection...');
-        ws = new WebSocket('ws://' + window.location.host + '/ws');
+        ws = new WebSocket('ws://' + window.location.host + wsPath);
         ws.onopen = function() { 
             console.log('✅ WebSocket connected successfully'); 
         };
@@ -132,8 +137,8 @@ function scanNetworks() {
     const toggleBtn = document.getElementById('manualToggleBtn');
     
     networksList.style.display = 'block';
-    manualForm.style.display = 'none';
-    toggleBtn.textContent = 'Enter Manually';
+    if (manualForm) manualForm.style.display = 'none'; // Only the modern template has these two
+    if (toggleBtn) toggleBtn.textContent = 'Enter Manually';
     updateNetworks([], true); // Pass isScanning=true to show scanning message
     
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -148,6 +153,10 @@ function scanNetworks() {
             })
             .then(data => {
                 console.log('📋 Scan data received:', data);
+                if (!wsPath && data.success) {
+                    waitForScan();
+                    return;
+                }
                 scanInProgress = false;
                 updateScanButton(false); // Re-enable button
                 
@@ -157,6 +166,7 @@ function scanNetworks() {
                 } else if (data.message && data.message.includes('throttle')) {
                     // Handle throttled response
                     console.log('⏳ Scan throttled:', data.message);
+                    if (!wsPath) loadNetworksFromAPI();
                     updateStatus('throttled', data.message);
                     // Don't clear networks when throttled - preserve existing results
                 } else {
@@ -175,10 +185,26 @@ function scanNetworks() {
     }
 }
 
+function waitForScan() {
+    fetch('/status')
+        .then(response => response.json())
+        .then(status => {
+            if (status.scan_in_progress) {
+                setTimeout(waitForScan, 1000);
+                return;
+            }
+            scanInProgress = false;
+            updateScanButton(false);
+            loadNetworksFromAPI();
+        })
+        .catch(() => setTimeout(waitForScan, 1000)); // The radio may be off this channel
+}
+
 function updateScanButton(scanning) {
     const scanBtn = document.getElementById('scanBtn');
     const scanBtnText = document.getElementById('scanBtnText');
     const scanSpinner = document.getElementById('scanSpinner');
+    if (!scanBtn) return;
     
     if (scanning) {
         scanBtn.disabled = true;
@@ -189,11 +215,6 @@ function updateScanButton(scanning) {
         scanBtnText.style.display = 'inline-block';
         scanSpinner.style.display = 'none';
     }
-}
-
-function selectNetwork(ssid) {
-    document.getElementById('ssid').value = ssid;
-    showManualForm(); // Automatically show the form when a network is selected
 }
 
 function showManualForm() {
@@ -225,7 +246,7 @@ function connectToWiFi() {
     
     updateStatus('connecting', 'Connecting to ' + ssid + '...');
     
-    const data = new FormData();
+    const data = new URLSearchParams();
     data.append('ssid', ssid);
     data.append('password', password);
     
@@ -246,7 +267,9 @@ function connectToWiFi() {
     })
     .then(response => response.json())
     .then(data => {
-        if (data.success) {
+        if (data.success && !wsPath) {
+            waitForConnection(ssid, Date.now() + 60000);
+        } else if (data.success) {
             updateStatus('connected', 'Connected successfully!');
             setTimeout(() => {
                 window.location.href = '/';
@@ -259,6 +282,29 @@ function connectToWiFi() {
         console.error('Connection error:', error);
         updateStatus('failed', 'Connection failed');
     });
+}
+
+function waitForConnection(ssid, deadline) {
+    const again = () => {
+        if (Date.now() < deadline) {
+            setTimeout(() => waitForConnection(ssid, deadline), 1000);
+        } else {
+            updateStatus('failed', 'Lost contact with the device. If its setup network is gone, it has connected to ' + ssid + '.');
+        }
+    };
+    fetch('/status')
+        .then(response => response.json())
+        .then(status => {
+            if (status.connect_state === 'connected') {
+                updateStatus('connected', 'Connected to ' + ssid + '. New address: http://' + status.ip +
+                    '/ (join ' + ssid + ' to open it). This setup network will now close.');
+            } else if (status.connect_state === 'failed') {
+                updateStatus('failed', 'Could not connect to ' + ssid + '. Check the password and try again.');
+            } else {
+                again();
+            }
+        })
+        .catch(again); // The setup network moves to the new network's channel while connecting
 }
 
 function resetConfig() {
@@ -363,14 +409,19 @@ function updateNetworks(networks, isScanning = false) {
         // Use CSS signal strength indicator instead of emoji
         const signalStrength = createSignalStrengthIndicator(network.rssi || network.signal_strength || -70);
         
-        html += '<div class="network-item" onclick="selectNetwork(\'' + 
-                network.ssid.replace(/'/g, "\\'") + '\')">';
-        html += '<span class="network-name">' + network.ssid + '</span>';
+        html += '<div class="network-item">';
+        html += '<span class="network-name"></span>';
         html += '<span class="network-info">' + securityIcon + ' ' + signalStrength + '</span>';
         html += '</div>';
     });
     html += '</div>';
     networksEl.innerHTML = html;
+    // SSIDs are untrusted: set them as text, never as HTML
+    networksEl.querySelectorAll('.network-item').forEach((item, i) => {
+        const ssid = networks[i].ssid;
+        item.querySelector('.network-name').textContent = ssid;
+        item.addEventListener('click', () => selectNetwork(ssid));
+    });
     console.log('✅ Networks UI updated successfully');
 }
 
@@ -498,6 +549,11 @@ function loadInitialNetworks() {
                 scanInProgress = true;
                 updateScanButton(true);
                 updateStatus('scanning', 'Scanning for networks...');
+                if (!wsPath) {
+                    updateNetworks([], true);
+                    waitForScan();
+                    return;
+                }
             }
             
             // Load networks from API

@@ -1,0 +1,711 @@
+#include "core.hpp"
+
+#include <algorithm>
+#include <cstring>
+
+#include "esp_check.h"
+#include "esp_log.h"
+#include "esp_random.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+
+namespace flexifi {
+namespace {
+
+const char* TAG = "flexifi";
+
+constexpr int kQueueLength = 16;
+constexpr int kReservedForEvents = 6;
+constexpr uint32_t kTaskStack = 6144;  // app callbacks run on it too
+constexpr uint32_t kMinBackoffMs = 1000;
+constexpr uint32_t kMaxBackoffMs = 60000;
+constexpr uint32_t kPortalInUseRetryMs = 10000;
+constexpr uint32_t kPortalLingerMs = 15000;
+constexpr uint32_t kDisconnectTimeoutMs = 3000;
+constexpr uint32_t kScanIntervalMs = 5000;
+constexpr size_t kMaxScanResults = 20;
+
+int64_t now_ms() {
+    return esp_timer_get_time() / 1000;
+}
+
+std::string random_password() {
+    static const char kAlphabet[] = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    std::string password;
+    for (int i = 0; i < 10; i++) {
+        password += kAlphabet[esp_random() % (sizeof(kAlphabet) - 1)];
+    }
+    return password;
+}
+
+bool portal_has_clients() {
+    wifi_sta_list_t clients;
+    return esp_wifi_ap_get_sta_list(&clients) == ESP_OK && clients.num > 0;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- any task
+
+esp_err_t Core::begin(Options options, Callbacks callbacks) {
+    if (queue_)
+        return ESP_ERR_INVALID_STATE;
+    const size_t password_size = options.ap_password.size();
+    ESP_RETURN_ON_FALSE(options.server && !options.ap_ssid.empty() &&
+                            options.ap_ssid.size() <= kMaxSsid &&
+                            (password_size == 0 || (password_size >= 8 && password_size <= 63)),
+                        ESP_ERR_INVALID_ARG,
+                        TAG,
+                        "invalid options");
+    options_ = std::move(options);
+    callbacks_ = std::move(callbacks);
+    saved_ = load_networks();
+
+    queue_ = xQueueCreate(kQueueLength, sizeof(Message));
+    ESP_RETURN_ON_FALSE(queue_, ESP_ERR_NO_MEM, TAG, "queue");
+
+    sta_ = esp_netif_create_default_wifi_sta();
+    ap_ = esp_netif_create_default_wifi_ap();
+    if (!options_.hostname.empty()) {
+        ESP_ERROR_CHECK_WITHOUT_ABORT(esp_netif_set_hostname(sta_, options_.hostname.c_str()));
+    }
+    esp_netif_ip_info_t ap_ip;
+    ESP_RETURN_ON_ERROR(esp_netif_get_ip_info(ap_, &ap_ip), TAG, "AP address");
+    snprintf(portal_uri_, sizeof(portal_uri_), "http://" IPSTR "/", IP2STR(&ap_ip.ip));
+    ESP_RETURN_ON_ERROR(esp_netif_dhcps_option(ap_,
+                                               ESP_NETIF_OP_SET,
+                                               ESP_NETIF_CAPTIVEPORTAL_URI,
+                                               portal_uri_,
+                                               strlen(portal_uri_)),
+                        TAG,
+                        "DHCP option 114");
+
+    const wifi_init_config_t wifi = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_RETURN_ON_ERROR(esp_wifi_init(&wifi), TAG, "esp_wifi_init");
+    wifi_ready_ = true;
+    // Registered after the default handlers, so the AP has its address when ours sees AP_START.
+    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(WIFI_EVENT,
+                                                            ESP_EVENT_ANY_ID,
+                                                            on_event,
+                                                            this,
+                                                            &wifi_events_),
+                        TAG,
+                        "events");
+    ESP_RETURN_ON_ERROR(esp_event_handler_instance_register(IP_EVENT,
+                                                            ESP_EVENT_ANY_ID,
+                                                            on_event,
+                                                            this,
+                                                            &ip_events_),
+                        TAG,
+                        "events");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "storage");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
+    ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "esp_wifi_start");
+
+    server_done_ = xSemaphoreCreateBinary();
+    ESP_RETURN_ON_FALSE(server_done_, ESP_ERR_NO_MEM, TAG, "semaphore");
+    done_ = xSemaphoreCreateBinary();
+    ESP_RETURN_ON_FALSE(done_, ESP_ERR_NO_MEM, TAG, "semaphore");
+    // Core 0, next to the Wi-Fi and lwIP tasks.
+    const BaseType_t created = xTaskCreatePinnedToCore(
+        [](void* self) {
+            static_cast<Core*>(self)->run();
+            xSemaphoreGive(static_cast<Core*>(self)->done_);
+            vTaskDelete(nullptr);
+        },
+        "flexifi",
+        kTaskStack,
+        this,
+        5,
+        nullptr,
+        0);
+    if (created != pdPASS) {
+        vSemaphoreDelete(done_);
+        done_ = nullptr;
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}
+
+Core::~Core() {
+    if (wifi_events_) {
+        esp_event_handler_instance_unregister(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_events_);
+    }
+    if (ip_events_)
+        esp_event_handler_instance_unregister(IP_EVENT, ESP_EVENT_ANY_ID, ip_events_);
+    if (done_) {
+        const Message quit{.event = Event::Quit};
+        xQueueSend(queue_, &quit, portMAX_DELAY);
+        xSemaphoreTake(done_, portMAX_DELAY);
+        vSemaphoreDelete(done_);
+    }
+    if (server_done_)
+        vSemaphoreDelete(server_done_);
+    if (wifi_ready_) {
+        esp_wifi_stop();
+        esp_wifi_deinit();
+    }
+    if (ap_)
+        esp_netif_destroy_default_wifi(ap_);
+    if (sta_)
+        esp_netif_destroy_default_wifi(sta_);
+    if (queue_)
+        vQueueDelete(queue_);
+}
+
+esp_err_t Core::post(const Message& message, bool from_event) {
+    if (!done_ && !from_event)
+        return ESP_ERR_INVALID_STATE;
+    // Requests are refused before the queue is full: a lost Wi-Fi event would leave us stuck.
+    if (!from_event && uxQueueSpacesAvailable(queue_) <= kReservedForEvents)
+        return ESP_ERR_NO_MEM;
+    if (xQueueSend(queue_, &message, from_event ? pdMS_TO_TICKS(1000) : 0) != pdTRUE) {
+        ESP_LOGE(TAG, "queue full, message %d lost", static_cast<int>(message.event));
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}
+
+void Core::on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
+    Message message{};
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        message.event = Event::StaDisconnected;
+        message.value = static_cast<wifi_event_sta_disconnected_t*>(data)->reason;
+        if (message.value == WIFI_REASON_ROAMING)
+            return;  // the driver is already reconnecting
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_SCAN_DONE) {
+        message.event = Event::ScanDone;
+        message.value = static_cast<wifi_event_sta_scan_done_t*>(data)->status;
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_AP_START) {
+        message.event = Event::ApStarted;
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        message.event = Event::GotIp;
+        message.value = static_cast<ip_event_got_ip_t*>(data)->ip_info.ip.addr;
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_LOST_IP) {
+        message.event = Event::LostIp;
+    } else {
+        return;
+    }
+    static_cast<Core*>(arg)->post(message, true);
+}
+
+esp_err_t Core::connect(const std::string& ssid, const std::string& password) {
+    if (!valid_credentials(ssid, password))
+        return ESP_ERR_INVALID_ARG;
+    Message message{.event = Event::Connect};
+    memcpy(message.ssid, ssid.data(), ssid.size());
+    memcpy(message.password, password.data(), password.size());
+    std::lock_guard lock(mutex_);
+    message.value = requested_ + 1;
+    const esp_err_t err = post(message);
+    if (err == ESP_OK)
+        requested_++;
+    return err;
+}
+
+esp_err_t Core::forget(const std::string& ssid) {
+    {
+        std::lock_guard lock(mutex_);
+        if (std::none_of(saved_.begin(), saved_.end(), [&](const Network& n) {
+                return n.ssid == ssid;
+            })) {
+            return ESP_ERR_NOT_FOUND;
+        }
+    }
+    Message message{.event = Event::Forget};
+    memcpy(message.ssid, ssid.data(), ssid.size());
+    return post(message);
+}
+
+bool Core::portal_active() const {
+    std::lock_guard lock(mutex_);
+    return portal_active_;
+}
+
+WifiState Core::state() const {
+    std::lock_guard lock(mutex_);
+    return state_;
+}
+
+std::string Core::ssid() const {
+    std::lock_guard lock(mutex_);
+    return ssid_;
+}
+
+std::string Core::ip() const {
+    std::lock_guard lock(mutex_);
+    return ip_;
+}
+
+std::vector<SavedNetwork> Core::saved_networks() const {
+    std::lock_guard lock(mutex_);
+    std::vector<SavedNetwork> networks;
+    for (const Network& n : saved_)
+        networks.push_back({n.ssid, n.priority});
+    return networks;
+}
+
+PortalStatus Core::portal_status() const {
+    std::lock_guard lock(mutex_);
+    const char* connect = requested_ == 0           ? "none"
+                          : finished_ != requested_ ? "connecting"
+                          : finished_ok_            ? "connected"
+                                                    : "failed";
+    return {state_, ssid_, ip_, scanning_, connect};
+}
+
+std::vector<ScanResult> Core::scan_results() const {
+    std::lock_guard lock(mutex_);
+    return scan_results_;
+}
+
+esp_err_t Core::request_scan(uint32_t& wait_ms) {
+    std::lock_guard lock(mutex_);
+    if (scanning_)
+        return ESP_OK;
+    const int64_t next = last_scan_ + kScanIntervalMs;
+    if (last_scan_ != 0 && now_ms() < next) {
+        wait_ms = next - now_ms();
+        return ESP_ERR_NOT_FINISHED;
+    }
+    const esp_err_t err = post({.event = Event::Scan});
+    scanning_ = err == ESP_OK;
+    return err;
+}
+
+// ---------------------------------------------------------------- task
+
+void Core::run() {
+    while (true) {
+        Message message;
+        if (xQueueReceive(queue_, &message, ticks_to_deadline()) == pdTRUE) {
+            if (message.event == Event::Quit)
+                break;
+            handle(message);
+        }
+        check_deadlines();
+        scan_if_possible();
+    }
+    close_portal();
+}
+
+TickType_t Core::ticks_to_deadline() const {
+    int64_t next = INT64_MAX;
+    for (int64_t deadline : {attempt_deadline_, retry_at_, close_portal_at_}) {
+        if (deadline != 0)
+            next = std::min(next, deadline);
+    }
+    if (next == INT64_MAX)
+        return portMAX_DELAY;
+    const int64_t wait = std::clamp<int64_t>(next - now_ms(), 0, 60000);
+    return pdMS_TO_TICKS(wait) + 1;
+}
+
+void Core::check_deadlines() {
+    const int64_t now = now_ms();
+    if (attempt_deadline_ != 0 && now >= attempt_deadline_) {
+        attempt_deadline_ = 0;
+        if (link_ == Link::Stopping) {
+            radio_busy_ = false;
+            disconnecting_ = false;
+            connect_now();
+        } else {
+            ESP_LOGW(TAG, "connecting to '%s' timed out", attempt_.network.ssid.c_str());
+            attempt_failed();
+        }
+    }
+    if (close_portal_at_ != 0 && now >= close_portal_at_)
+        close_portal();
+    if (retry_at_ != 0 && now >= retry_at_) {
+        // Trying a network takes the radio off the AP's channel, so do not disturb a user.
+        if (portal_active() && portal_has_clients()) {
+            retry_at_ = now + kPortalInUseRetryMs;
+        } else {
+            begin_round();
+        }
+    }
+}
+
+void Core::handle(const Message& message) {
+    switch (message.event) {
+        case Event::Start:
+            auto_connect_ = true;
+            backoff_ms_ = kMinBackoffMs;
+            portal_if_round_fails_ = link_ != Link::Connected;
+            if (link_ == Link::Idle)
+                begin_round();
+            break;
+
+        case Event::Connect: {
+            const Attempt previous = attempt_;
+            const bool interrupted = link_ == Link::Stopping || link_ == Link::Connecting;
+            if (link_ == Link::Connected)
+                link_down();
+            begin_attempt({{message.ssid, message.password}, message.value});
+            // Every connect() gets a result, also one that a newer call replaced.
+            if (interrupted && previous.request != 0 && callbacks_.connect_failed) {
+                callbacks_.connect_failed(previous.network.ssid);
+            }
+            break;
+        }
+
+        case Event::StartPortal:
+            open_portal();
+            break;
+        case Event::StopPortal:
+            close_portal();
+            break;
+
+        case Event::Forget:
+        case Event::ForgetAll: {
+            std::vector<Network> networks;
+            {
+                std::lock_guard lock(mutex_);
+                std::erase_if(saved_, [&](const Network& n) {
+                    return message.event == Event::ForgetAll || n.ssid == message.ssid;
+                });
+                networks = saved_;
+            }
+            store_networks(networks);
+            break;
+        }
+
+        case Event::Scan:
+            scan_wanted_ = true;
+            break;
+        case Event::ScanDone:
+            collect_scan(message.value == 0);
+            break;
+
+        case Event::StaDisconnected:
+            radio_busy_ = false;
+            disconnecting_ = false;
+            if (link_ == Link::Stopping) {
+                connect_now();
+            } else if (link_ == Link::Connecting) {
+                ESP_LOGW(TAG,
+                         "connecting to '%s' failed, reason %u",
+                         attempt_.network.ssid.c_str(),
+                         static_cast<unsigned>(message.value));
+                attempt_failed();
+            } else if (link_ == Link::Connected) {
+                ESP_LOGW(TAG, "connection lost, reason %u", static_cast<unsigned>(message.value));
+                link_down();
+                schedule_retry();
+            }
+            break;
+
+        case Event::GotIp:
+            if (link_ == Link::Connecting || link_ == Link::Connected)
+                link_up(message.value);
+            break;
+
+        case Event::LostIp:
+            if (link_ == Link::Connected)
+                release_radio();
+            break;
+
+        case Event::ApStarted:
+            if (portal_active()) {
+                ESP_ERROR_CHECK_WITHOUT_ABORT(dns_.start(ap_));
+            }
+            break;
+
+        case Event::Quit:
+            break;
+    }
+}
+
+void Core::begin_round() {
+    retry_at_ = 0;
+    next_saved_ = 0;
+    bool none;
+    {
+        std::lock_guard lock(mutex_);
+        none = saved_.empty();
+    }
+    if (none) {
+        portal_if_round_fails_ = false;
+        open_portal();
+    } else {
+        try_next_saved();
+    }
+}
+
+void Core::try_next_saved() {
+    Attempt attempt;
+    {
+        std::lock_guard lock(mutex_);
+        if (next_saved_ < saved_.size())
+            attempt.network = saved_[next_saved_++];
+    }
+    if (!attempt.network.ssid.empty()) {
+        begin_attempt(std::move(attempt));
+        return;
+    }
+    if (portal_if_round_fails_) {
+        portal_if_round_fails_ = false;
+        open_portal();
+    }
+    schedule_retry();
+}
+
+void Core::schedule_retry() {
+    if (!auto_connect_)
+        return;
+    retry_at_ = now_ms() + backoff_ms_;
+    backoff_ms_ = std::min(backoff_ms_ * 2, kMaxBackoffMs);
+}
+
+void Core::begin_attempt(Attempt attempt) {
+    attempt_ = std::move(attempt);
+    retry_at_ = 0;
+    set_state(WifiState::Connecting, attempt_.network.ssid);
+    if (radio_busy_) {
+        // Wait for the old connection's "disconnected" event, or it would look like this one
+        // failed.
+        link_ = Link::Stopping;
+        attempt_deadline_ = now_ms() + kDisconnectTimeoutMs;
+        release_radio();
+    } else {
+        connect_now();
+    }
+}
+
+void Core::connect_now() {
+    if (scan_running_) {
+        esp_wifi_scan_stop();
+        scan_running_ = false;
+        scan_wanted_ = portal_active();
+        std::lock_guard lock(mutex_);
+        scanning_ = scan_wanted_;
+    }
+
+    const Network& network = attempt_.network;
+    ESP_LOGI(TAG, "connecting to '%s'", network.ssid.c_str());
+    link_ = Link::Connecting;
+    attempt_deadline_ = now_ms() + options_.connect_timeout_ms;
+
+    wifi_config_t config = {};
+    memcpy(config.sta.ssid, network.ssid.data(), network.ssid.size());
+    memcpy(config.sta.password, network.password.data(), network.password.size());
+    // Pick the strongest access point of the network, and retry it once.
+    config.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;
+    config.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    config.sta.failure_retry_cnt = 1;
+    config.sta.sae_pwe_h2e = WPA3_SAE_PWE_BOTH;
+    config.sta.pmf_cfg.capable = true;
+
+    esp_err_t err = esp_wifi_set_config(WIFI_IF_STA, &config);
+    if (err == ESP_OK)
+        err = esp_wifi_connect();
+    if (err == ESP_OK) {
+        radio_busy_ = true;
+    } else {
+        ESP_LOGE(TAG, "esp_wifi_connect: %s", esp_err_to_name(err));
+        attempt_failed();
+    }
+}
+
+void Core::attempt_failed() {
+    attempt_deadline_ = 0;
+    link_ = Link::Idle;
+    set_state(WifiState::Disconnected);
+    release_radio();
+
+    if (attempt_.request == 0) {
+        try_next_saved();
+        return;
+    }
+    finish_request(attempt_.request, false);
+    {
+        std::lock_guard lock(mutex_);
+        if (portal_if_round_fails_ || !saved_.empty())
+            schedule_retry();
+    }
+    if (callbacks_.connect_failed)
+        callbacks_.connect_failed(attempt_.network.ssid);
+}
+
+void Core::link_up(uint32_t ip) {
+    char text[16];
+    const esp_ip4_addr_t address{ip};
+    esp_ip4addr_ntoa(&address, text, sizeof(text));
+    const std::string ssid = attempt_.network.ssid;
+    set_state(WifiState::Connected, ssid, text);
+    if (link_ == Link::Connected)
+        return;  // only the address changed
+
+    ESP_LOGI(TAG, "connected to '%s', address %s", ssid.c_str(), text);
+    link_ = Link::Connected;
+    attempt_deadline_ = 0;
+    auto_connect_ = true;
+    portal_if_round_fails_ = false;
+    backoff_ms_ = kMinBackoffMs;
+
+    if (attempt_.request != 0) {
+        std::vector<Network> networks;
+        {
+            std::lock_guard lock(mutex_);
+            upsert(saved_, ssid, attempt_.network.password);
+            networks = saved_;
+        }
+        store_networks(networks);
+        finish_request(attempt_.request, true);
+    }
+    if (portal_active())
+        close_portal_at_ = now_ms() + kPortalLingerMs;
+    if (callbacks_.connected)
+        callbacks_.connected(ssid, text);
+}
+
+void Core::link_down() {
+    link_ = Link::Idle;
+    set_state(WifiState::Disconnected);
+    if (callbacks_.disconnected)
+        callbacks_.disconnected();
+}
+
+void Core::release_radio() {
+    if (!radio_busy_ || disconnecting_)
+        return;
+    disconnecting_ = true;
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_disconnect());
+}
+
+void Core::set_state(WifiState state, const std::string& ssid, const std::string& ip) {
+    std::lock_guard lock(mutex_);
+    state_ = state;
+    ssid_ = ssid;
+    ip_ = ip;
+}
+
+void Core::finish_request(uint32_t request, bool ok) {
+    std::lock_guard lock(mutex_);
+    finished_ = request;
+    finished_ok_ = ok;
+}
+
+// ---------------------------------------------------------------- portal
+
+void Core::open_portal() {
+    if (portal_active())
+        return;
+
+    std::string password = options_.ap_password;
+    if (password.empty() && options_.generate_password)
+        password = random_password();
+    wifi_config_t config = {};
+    memcpy(config.ap.ssid, options_.ap_ssid.data(), options_.ap_ssid.size());
+    config.ap.ssid_len = options_.ap_ssid.size();
+    memcpy(config.ap.password, password.data(), password.size());
+    config.ap.authmode = password.empty() ? WIFI_AUTH_OPEN : WIFI_AUTH_WPA2_PSK;
+    config.ap.channel = 1;  // follows the station's channel once that is connected
+    config.ap.max_connection = 4;
+
+    // Set first, so an early AP_START event is not ignored.
+    {
+        std::lock_guard lock(mutex_);
+        portal_active_ = true;
+        scanning_ = true;
+    }
+    scan_wanted_ = true;
+
+    esp_err_t err = esp_wifi_set_mode(WIFI_MODE_APSTA);
+    if (err == ESP_OK)
+        err = esp_wifi_set_config(WIFI_IF_AP, &config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "starting the portal failed: %s", esp_err_to_name(err));
+        esp_wifi_set_mode(WIFI_MODE_STA);
+        scan_wanted_ = false;
+        std::lock_guard lock(mutex_);
+        portal_active_ = false;
+        scanning_ = false;
+        return;
+    }
+    run_on_server(register_routes);
+    close_portal_at_ = options_.portal_timeout_ms ? now_ms() + options_.portal_timeout_ms : 0;
+    ESP_LOGI(TAG, "portal started: network '%s', %s", options_.ap_ssid.c_str(), portal_uri_);
+    if (callbacks_.portal_started)
+        callbacks_.portal_started(options_.ap_ssid, password);
+}
+
+void Core::close_portal() {
+    if (!portal_active())
+        return;
+    close_portal_at_ = 0;
+    dns_.stop();
+    run_on_server(unregister_routes);
+    ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_STA));
+    scan_wanted_ = false;
+    {
+        std::lock_guard lock(mutex_);
+        portal_active_ = false;
+        scanning_ = scan_running_;
+        scan_results_ = {};
+    }
+    if (retry_at_ != 0)
+        retry_at_ = now_ms();
+    ESP_LOGI(TAG, "portal stopped");
+    if (callbacks_.portal_stopped)
+        callbacks_.portal_stopped();
+}
+
+// esp_http_server does not lock its handler table, so it may only change between requests.
+void Core::run_on_server(void (*work)(Core&)) {
+    struct Job {
+        Core& core;
+        void (*work)(Core&);
+        SemaphoreHandle_t done;
+    } job{*this, work, server_done_};
+    auto run_job = [](void* arg) {
+        auto* job = static_cast<Job*>(arg);
+        job->work(job->core);
+        xSemaphoreGive(job->done);
+    };
+    while (httpd_queue_work(options_.server, run_job, &job) != ESP_OK) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+    xSemaphoreTake(server_done_, portMAX_DELAY);
+}
+
+void Core::scan_if_possible() {
+    if (!scan_wanted_ || scan_running_ || disconnecting_ || link_ == Link::Connecting)
+        return;
+    scan_wanted_ = false;
+    const esp_err_t err = esp_wifi_scan_start(nullptr, false);
+    scan_running_ = err == ESP_OK;
+    if (err != ESP_OK)
+        ESP_LOGW(TAG, "scan failed: %s", esp_err_to_name(err));
+    std::lock_guard lock(mutex_);
+    scanning_ = scan_running_;
+}
+
+void Core::collect_scan(bool ok) {
+    std::vector<ScanResult> results;
+    wifi_ap_record_t record;
+    // Sorted by signal strength, so the first of several access points is the strongest.
+    while (scan_running_ && ok && results.size() < kMaxScanResults &&
+           esp_wifi_scan_get_ap_record(&record) == ESP_OK) {
+        const char* ssid = reinterpret_cast<const char*>(record.ssid);
+        const bool known = std::any_of(results.begin(), results.end(), [&](const ScanResult& r) {
+            return r.ssid == ssid;
+        });
+        if (ssid[0] != '\0' && !known) {
+            results.push_back({ssid, record.rssi, record.authmode != WIFI_AUTH_OPEN});
+        }
+    }
+    esp_wifi_clear_ap_list();
+    if (!scan_running_)
+        return;  // stopped by connect_now()
+
+    scan_running_ = false;
+    ESP_LOGI(TAG, "scan found %u networks", static_cast<unsigned>(results.size()));
+    std::lock_guard lock(mutex_);
+    scanning_ = scan_wanted_;
+    last_scan_ = now_ms();
+    if (ok && portal_active_)
+        scan_results_ = std::move(results);
+}
+
+}  // namespace flexifi

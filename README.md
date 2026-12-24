@@ -230,6 +230,45 @@ portal.setPortalTimeout(300000);   // 5 minutes
 portal.setConnectTimeout(15000);   // 15 seconds
 ```
 
+## ESP-IDF Component
+
+This repository is also a component for plain ESP-IDF 6.1 or later, on ESP32 and ESP32-S3. It does not
+use the Arduino core or any library outside ESP-IDF. The API is in
+[`idf/include/flexifi.hpp`](idf/include/flexifi.hpp), and a complete program is in
+[`idf/examples/basic`](idf/examples/basic):
+
+```bash
+cd idf/examples/basic
+idf.py set-target esp32   # or esp32s3
+idf.py build flash monitor
+```
+
+To use a checkout in your own project, add it to `EXTRA_COMPONENT_DIRS`. The folder must be named
+`flexifi`.
+
+What it does:
+
+- Saves up to 10 networks in NVS, each only after it has connected. It tries them by priority, newest
+  first when equal, and opens the setup portal if there are none or all fail.
+- Reconnects after a drop with a growing delay of up to 60 seconds, without opening the portal. While the
+  portal is open, it retries saved networks only when nobody has joined the portal.
+- Shares your `esp_http_server`. The portal adds its routes and a redirecting 404 handler while it is
+  open. When it closes, the 404 handler is back to the default, so install yours again in
+  `portal_stopped`.
+- Closes the portal 15 seconds after a connection, so the page can show the new address.
+
+Your server needs port 80, seven free slots in `max_uri_handlers`, and `lru_purge_enable = true`.
+Set `CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024`, because some browsers send long headers.
+
+Not supported in the ESP-IDF component:
+
+- Custom parameters
+- Custom templates (the modern, classic and minimal templates are included)
+- mDNS
+- LittleFS storage
+- WebSocket updates (the page polls over HTTP)
+- Networks saved by the Arduino library: they are not read
+
 ## WebSocket Communication
 
 Flexifi uses WebSocket for real-time communication with automatic fallback to HTTP.
