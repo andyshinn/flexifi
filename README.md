@@ -44,6 +44,10 @@ Flexifi portal(&server);
 
 void setup() {
     portal.onWiFiConnect([](const String& ssid) { portal.stopPortal(); });
+    portal.onConfigSave([](const String& ssid, const String& password) {
+        portal.clearAllWiFiProfiles();  // keep only the latest network
+        portal.addWiFiProfile(ssid, password);
+    });
     portal.onConnectFailed([](const String& ssid) { portal.startPortal("MyDevice-Setup"); });
     portal.init();
     if (!portal.autoConnect()) {  // nothing saved yet

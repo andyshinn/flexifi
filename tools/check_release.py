@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Both registries accept this: PlatformIO allows only lowercase letters, digits, dots and dashes.
 NUMBER = r'(?:0|[1-9]\d*)'
-VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-[a-z]+(?:\.{NUMBER})?)?')
+VERSION = re.compile(rf'{NUMBER}\.{NUMBER}\.{NUMBER}(?:-[a-z]+\.{NUMBER})?')
 
 LIBRARY = 'library.json'
 COMPONENTS = ('idf_component.yml', 'idf/local/flexifi/idf_component.yml')
@@ -27,6 +27,8 @@ COMPONENT_VERSION = re.compile(r'^(version: ")([^"]*)(")$', re.M)
 LIBRARY_VERSION = re.compile(r'^(    "version": ")([^"]*)(",)$', re.M)
 # "^2.0.0" does not match 2.0.0-rc.1, so the examples must always ask for the version they ship with.
 EXAMPLE_VERSION = re.compile(r'^(  andyshinn/flexifi:\n    version: "\^)([^"]*)(")$', re.M)
+# A path to the repository itself only works in a checkout named flexifi.
+EXAMPLE_PATH = re.compile(r'^    override_path: "?\.\./\.\./\.\./local/flexifi/?"?$', re.M)
 
 
 def example_manifests():
@@ -86,6 +88,10 @@ def main():
             errors.append(f'{name}: no version found')
         elif found[2] != version:
             errors.append(f'{name}: has {found[2]}, not {version}')
+    for name in example_manifests():
+        path = ROOT / name
+        if path.is_file() and not EXAMPLE_PATH.search(path.read_text(encoding='utf-8')):
+            errors.append(f'{name}: needs "override_path: ../../../local/flexifi"')
     notes = release_notes(version)
     if not notes:
         errors.append(f'RELEASE_NOTES.md: no text under a heading "## {version} - YYYY-MM-DD"')

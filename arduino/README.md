@@ -27,6 +27,10 @@ In every sketch:
 - Call `init()` before anything that reads or writes saved networks. Without it, they are not found.
 - Call `loop()` from your `loop()`.
 - Start the server yourself with `server.begin()`.
+- Save the network yourself, with `addWiFiProfile()` in `onConfigSave()`. Without that, a network chosen in
+  the portal is used by `autoConnect()` only if none was saved before.
+- `autoConnect()` tries one network, the one with the highest priority. To try another
+  one, call `connectToWiFi()` in `onConnectFailed()`.
 - Open the portal yourself with `startPortal()`: Flexifi does not do it when a connection fails. It closes
   after 5 minutes, or the time set with `setPortalTimeout()`.
 
@@ -53,7 +57,7 @@ void setPortalTimeout(unsigned long timeout);         // ms
 void setConnectTimeout(unsigned long timeout);        // ms
 
 // Connection
-bool autoConnect();                                   // false if there is nothing to try
+bool autoConnect();                                   // false if it did not start an attempt
 bool connectToWiFi(const String& ssid, const String& password);
 WiFiState getWiFiState() const;
 bool scanNetworks(bool bypassThrottle = false);
@@ -108,7 +112,8 @@ String host = portal.getParameterValue("mqtt_host");
 
 Without a password, the portal is an open network. `Flexifi portal(&server, true)` generates one of 8
 letters and digits, without characters that look alike. It is used when `startPortal()` gets no password.
-Show it on a display with `getGeneratedPassword()`; it is also logged every 30 seconds.
+Show it on a display with `getGeneratedPassword()`; with
+`-DFLEXIFI_DEBUG_LEVEL=3`, it is also logged every 30 seconds.
 
 ## Custom template
 
