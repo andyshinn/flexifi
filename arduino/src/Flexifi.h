@@ -263,6 +263,7 @@ private:
     // Sets and saves the values (ID, value) only once the connection works
     bool _connectWithParameters(const String& ssid, const String& password,
                                 const std::vector<std::pair<String, String>>& values);
+    std::vector<std::pair<String, String>> _takePendingParameterValues();
     void _saveParameterValues();
     void _loadParameterValues();
     void _loadParameterValue(FlexifiParameter* parameter);

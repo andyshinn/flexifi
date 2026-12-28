@@ -7,9 +7,14 @@
 #include <WiFi.h>
 #include <ArduinoJson.h>
 #include <DNSServer.h>
+#include <mutex>
 
 // Static instance for WiFi event callbacks
 Flexifi* Flexifi::_instance = nullptr;
+
+// Guards _pendingParameterValues: the web server's task may reset while loop() connects. Not a
+// member, because that would make Flexifi impossible to copy.
+static std::mutex pendingMutex;
 
 Flexifi::Flexifi(AsyncWebServer* server, bool generatePassword) :
     _server(server),
@@ -689,12 +694,22 @@ bool Flexifi::_connectWithParameters(const String& ssid, const String& password,
         return false; // The pending values belong to that attempt
     }
     
-    _pendingParameterValues = values;
+    {
+        std::lock_guard<std::mutex> lock(pendingMutex);
+        _pendingParameterValues = values;
+    }
     if (!connectToWiFi(ssid, password)) {
-        _pendingParameterValues.clear();
+        _takePendingParameterValues();
         return false;
     }
     return true;
+}
+
+std::vector<std::pair<String, String>> Flexifi::_takePendingParameterValues() {
+    std::vector<std::pair<String, String>> values;
+    std::lock_guard<std::mutex> lock(pendingMutex);
+    values.swap(_pendingParameterValues);
+    return values;
 }
 
 WiFiState Flexifi::getWiFiState() const {
@@ -797,7 +812,7 @@ void Flexifi::reset() {
     _wifiState = WiFiState::DISCONNECTED;
     _currentSSID = "";
     _currentPassword = "";
-    _pendingParameterValues.clear();
+    _takePendingParameterValues();
     _autoConnectRetryCount = 0;
     _lastAutoConnectAttempt = 0;
     _autoConnectLimitReachedLogged = false;
@@ -898,7 +913,7 @@ void Flexifi::_handleWiFiEvents() {
         // Check for timeout
         if (now - _connectStartTime > _connectTimeout) {
             FLEXIFI_LOGW("WiFi connection timeout");
-            _pendingParameterValues.clear();
+            _takePendingParameterValues();
             _onWiFiStateChange(WiFiState::FAILED);
             
             // Trigger callback
@@ -921,9 +936,7 @@ void Flexifi::_handleWiFiEvents() {
             
             // Take the values before leaving CONNECTING: from then on, the web server's task may
             // start another attempt with its own values
-            std::vector<std::pair<String, String>> values;
-            values.swap(_pendingParameterValues);
-            for (const auto& value : values) {
+            for (const auto& value : _takePendingParameterValues()) {
                 setParameterValue(value.first, value.second);
             }
             _onWiFiStateChange(WiFiState::CONNECTED);
@@ -946,7 +959,7 @@ void Flexifi::_handleWiFiEvents() {
             
         } else if (status == WL_CONNECT_FAILED || status == WL_NO_SSID_AVAIL) {
             FLEXIFI_LOGW("WiFi connection failed");
-            _pendingParameterValues.clear();
+            _takePendingParameterValues();
             _onWiFiStateChange(WiFiState::FAILED);
             
             // Trigger callback
