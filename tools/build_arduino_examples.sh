@@ -11,18 +11,14 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/library"
 tar -xzf "$package" -C "$work/library"
 cat > "$work/platformio.ini" <<INI
-[platformio]
-src_dir = library/arduino/examples
-build_cache_dir = cache
-
-[env]
+[env:example]
 platform = espressif32
 board = esp32dev
 framework = arduino
 lib_deps = file://$package
 INI
+# PlatformIO finds a sketch only directly in the source folder, so build them one by one.
 for example in "$work"/library/arduino/examples/*/; do
-    name=$(basename "$example")
-    printf '\n[env:%s]\nbuild_src_filter = +<%s/>\n' "$name" "$name" >> "$work/platformio.ini"
+    echo "== $(basename "$example")"
+    PLATFORMIO_SRC_DIR=$example ${PIO:-pio} run -d "$work"
 done
-${PIO:-pio} run -d "$work"

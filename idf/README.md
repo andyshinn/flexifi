@@ -54,15 +54,23 @@ What it does:
 Parameters are extra fields on the setup page:
 
 ```cpp
+flexifi::Parameter host;
+host.id = "mqtt_host";
+host.label = "MQTT server";
+host.default_value = "mqtt.example.com";
+host.required = true;
+
+flexifi::Parameter password;
+password.id = "mqtt_password";
+password.label = "MQTT password";
+password.type = flexifi::FieldType::Password;
+
 flexifi::Options options;
 options.server = server;
-options.parameters = {
-    {.id = "mqtt_host", .label = "MQTT server", .default_value = "mqtt.example.com", .required = true},
-    {.id = "mqtt_password", .label = "MQTT password", .type = flexifi::FieldType::Password},
-};
+options.parameters = {host, password};
 ESP_ERROR_CHECK(wifi.begin(options, callbacks));
 
-std::string host = wifi.parameter("mqtt_host");  // the saved value, or the default
+std::string saved_host = wifi.parameter("mqtt_host");  // or the default
 ```
 
 [`parameter.hpp`](https://github.com/andyshinn/flexifi/blob/main/common/flexifi/parameter.hpp) lists the
