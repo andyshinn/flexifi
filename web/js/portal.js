@@ -5,6 +5,11 @@ let scanInProgress = false;
 // WebSocket, and the page polls /status instead.
 const wsPath = window.flexifiWsPath === undefined ? '/ws' : window.flexifiWsPath;
 
+// A parameter may be called "status" or "networks" too, and its field can come first in the page.
+function getPanel(id) {
+    return document.querySelector('div#' + id);
+}
+
 function initWebSocket() {
     if (!wsPath) return;
     if ('WebSocket' in window) {
@@ -85,7 +90,7 @@ function scanNetworks() {
     updateStatus('scanning', 'Scanning for networks...');
     
     // Clear network list immediately when scan starts and ensure it's visible
-    const networksList = document.getElementById('networks');
+    const networksList = getPanel('networks');
     const manualForm = document.getElementById('manualConnectForm');
     const toggleBtn = document.getElementById('manualToggleBtn');
     
@@ -172,7 +177,7 @@ function updateScanButton(scanning) {
 function showManualForm() {
     const manualForm = document.getElementById('manualConnectForm');
     const toggleBtn = document.getElementById('manualToggleBtn');
-    const networksList = document.getElementById('networks');
+    const networksList = getPanel('networks');
     
     if (manualForm.style.display === 'none') {
         manualForm.style.display = 'block';
@@ -347,12 +352,12 @@ function resetConfig() {
                 updateStatus('error', 'Reset failed. Please try again.');
             })
             // The button may be far below the status
-            .finally(() => document.getElementById('status').scrollIntoView({block: 'nearest'}));
+            .finally(() => getPanel('status').scrollIntoView({block: 'nearest'}));
     }
 }
 
 function updateStatus(status, message) {
-    const statusEl = document.getElementById('status');
+    const statusEl = getPanel('status');
     statusEl.className = 'status ' + status;
     statusEl.textContent = message || getStatusMessage(status);
 }
@@ -402,7 +407,7 @@ function createSignalStrengthIndicator(rssi) {
 
 function updateNetworks(networks, isScanning = false) {
     console.log('🔄 Updating networks UI with data:', networks, 'isScanning:', isScanning);
-    const networksEl = document.getElementById('networks');
+    const networksEl = getPanel('networks');
     
     if (isScanning) {
         // While scanning, show a scanning message instead of "No networks found"
@@ -415,7 +420,7 @@ function updateNetworks(networks, isScanning = false) {
         networksEl.innerHTML = '<p>No networks found</p>';
         // Update status when no networks found (only if not currently scanning and no important status is showing)
         if (!scanInProgress) {
-            const statusEl = document.getElementById('status');
+            const statusEl = getPanel('status');
             const currentStatus = statusEl.className;
             // Don't override error, throttled, or connecting statuses
             if (!currentStatus.includes('error') && !currentStatus.includes('throttled') && !currentStatus.includes('connecting')) {
@@ -513,7 +518,7 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // If no networks are shown, do a scan
     setTimeout(function() {
-        const networksEl = document.getElementById('networks');
+        const networksEl = getPanel('networks');
         if (!networksEl.innerHTML || networksEl.innerHTML.trim() === '' || 
             networksEl.innerHTML.includes('Scanning for networks')) {
             scanNetworks();
