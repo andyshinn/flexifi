@@ -258,7 +258,7 @@ void PortalWebServer::handleConnect(AsyncWebServerRequest* request) {
         if (!param || !param->isPost() || param->name() == "ssid" || param->name() == "password") {
             continue;
         }
-        const FlexifiParameter* parameter = _portal->getParameter(param->name());
+        std::unique_ptr<FlexifiParameter> parameter = _portal->_copyParameter(param->name());
         if (!parameter) {
             continue;
         }
@@ -270,9 +270,8 @@ void PortalWebServer::handleConnect(AsyncWebServerRequest* request) {
             continue;
         }
         
-        FlexifiParameter submitted(*parameter);
-        submitted.setValue(value);
-        String error = submitted.getValidationError();
+        parameter->setValue(value);
+        String error = parameter->getValidationError();
         if (!error.isEmpty()) {
             _sendJSON(request, _createJSONResponse(false, error));
             return;

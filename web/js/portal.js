@@ -139,8 +139,7 @@ function scanNetworks() {
 }
 
 function waitForScan() {
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(status => {
             if (status.scan_in_progress) {
                 setTimeout(waitForScan, 1000);
@@ -203,6 +202,15 @@ function callForm(form, method, ...args) {
     return HTMLFormElement.prototype[method].apply(form, args);
 }
 
+// The setup network is away for a moment when the device connects, and a request can then hang.
+function fetchJson(url, options) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 5000);
+    return fetch(url, Object.assign({signal: abort.signal}, options))
+        .then(response => response.json())
+        .finally(() => clearTimeout(timer));
+}
+
 function connectToWiFi() {
     const form = getConnectForm();
     if (form && !callForm(form, 'checkValidity')) {
@@ -241,11 +249,10 @@ function connectToWiFi() {
         }
     }
     
-    fetch('/connect', {
+    fetchJson('/connect', {
         method: 'POST',
         body: data
     })
-    .then(response => response.json())
     .then(data => {
         if (data.success && !wsPath) {
             waitForConnection(ssid, Date.now() + 60000);
@@ -260,6 +267,10 @@ function connectToWiFi() {
     })
     .catch(error => {
         console.error('Connection error:', error);
+        if (!wsPath) {
+            waitForConnection(ssid, Date.now() + 60000); // Only the answer may be lost
+            return;
+        }
         updateStatus('failed', 'Connection failed');
     });
 }
@@ -272,8 +283,7 @@ function waitForConnection(ssid, deadline) {
             updateStatus('failed', 'Lost contact with the device. It may have connected to ' + ssid + ': check there, or try again.');
         }
     };
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(status => {
             const connected = status.connect_state === 'connected' && status.wifi_state === 'connected';
             if (connected && status.ssid !== ssid) {
@@ -281,7 +291,7 @@ function waitForConnection(ssid, deadline) {
             } else if (connected) {
                 updateStatus('connected', 'Connected to ' + ssid + '. New address: http://' + status.ip +
                     '/ (join ' + ssid + ' to open it). This setup network will now close.');
-            } else if (status.connect_state === 'failed') {
+            } else if (status.connect_state === 'failed' || status.connect_state === 'none') {
                 updateStatus('failed', 'Could not connect to ' + ssid + '. Check the password and try again.');
             } else {
                 again();
@@ -294,8 +304,7 @@ function waitForConnection(ssid, deadline) {
 // not.
 function checkReset(result) {
     if (!result.success) throw new Error(result.message);
-    return fetch('/status')
-        .then(response => response.json())
+    return fetchJson('/status')
         .then(status => {
             if (status.reset_state === 'failed') throw new Error('The device could not erase its settings');
             if (status.reset_state === 'pending') {
@@ -471,7 +480,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Set up form submission
     const form = document.getElementById('connectForm');
     if (form) {
-        form.addEventListener('submit', function(e) {
+        callForm(form, 'addEventListener', 'submit', function(e) {
             e.preventDefault();
             connectToWiFi();
         });
@@ -545,8 +554,7 @@ function loadInitialNetworks() {
     console.log('🔄 Loading initial networks and status...');
     
     // First check status to see if scan is in progress
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(statusData => {
             console.log('📊 Status data received:', statusData);
             

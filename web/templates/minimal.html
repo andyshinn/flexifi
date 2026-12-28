@@ -10,7 +10,7 @@
     <div id="status">{{STATUS}}</div>
     <button onclick="scanNetworks()">Scan</button>
     <div id="networks">{{NETWORKS}}</div>
-    <form onsubmit="event.preventDefault(); connectToWiFi();">
+    <form method="post" action="/connect" onsubmit="event.preventDefault(); connectToWiFi();">
         SSID: <input type="text" id="ssid" required><br>
         Password: <input type="password" id="password"><br>
         {{CUSTOM_PARAMETERS}}

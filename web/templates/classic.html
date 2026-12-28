@@ -22,7 +22,7 @@
         
         <div class="panel">
             <h2>Connect</h2>
-            <form onsubmit="event.preventDefault(); connectToWiFi();">
+            <form method="post" action="/connect" onsubmit="event.preventDefault(); connectToWiFi();">
                 <p>
                     <label>SSID:</label><br>
                     <input type="text" id="ssid" required>

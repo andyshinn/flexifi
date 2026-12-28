@@ -117,6 +117,7 @@ class Core {
     static void on_event(void* arg, esp_event_base_t base, int32_t id, void* data);
     esp_err_t post(const Message& message, bool from_event = false);
     void run();
+    bool handle_messages(TickType_t wait);
     TickType_t ticks_to_deadline() const;
     void check_deadlines();
     void handle(const Message& message);

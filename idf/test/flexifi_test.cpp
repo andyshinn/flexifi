@@ -73,9 +73,7 @@ struct Device {
     // What Core::run() does, until there is nothing left to do now.
     void run() {
         do {
-            Core::Message message;
-            if (xQueueReceive(core.queue_, &message, 0) == pdTRUE)
-                core.handle(message);
+            core.handle_messages(0);
             core.check_deadlines();
             core.scan_if_possible();
         } while (!core.queue_->items.empty());
@@ -240,6 +238,26 @@ static void test_lost_job_is_queued_again() {
     }
     CHECK(unregistered == 1);
     CHECK(fake::server_slots == fake::kServerSlots - 3);
+}
+
+static void test_event_during_a_held_up_portal() {
+    reset_server();
+    Device device;
+    CHECK(device.core.stop_portal() == ESP_OK);
+    device.run();
+    CHECK(device.core.connect("Home", "password") == ESP_OK);
+    device.run();
+    CHECK(device.core.state() == WifiState::Connecting);
+
+    // Opening the portal takes longer than the attempt may, but the address came in time.
+    fake::server_busy_until = fake::now_ms + 60000;
+    ip_event_got_ip_t event{{{5}}};
+    CHECK(device.core.start_portal() == ESP_OK);
+    Core::on_event(&device.core, IP_EVENT, IP_EVENT_STA_GOT_IP, &event);
+    device.run();
+    CHECK(fake::now_ms >= fake::server_busy_until);
+    CHECK(device.core.state() == WifiState::Connected);
+    CHECK(device.core.saved_networks().size() == 1);
 }
 
 // The first message arrives after the second one did the job.
@@ -656,6 +674,7 @@ int main() {
                             test_no_timeout_stays_disabled,
                             test_scan_waiters_are_bounded,
                             test_lost_job_is_queued_again,
+                            test_event_during_a_held_up_portal,
                             test_late_job_does_nothing,
                             test_late_job_after_destruction,
                             test_repeated_job_runs_once,

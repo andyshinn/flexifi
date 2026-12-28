@@ -365,14 +365,21 @@ bool Core::has_saved_networks() const {
 
 // ---------------------------------------------------------------- task
 
+// Handles all messages, so that a deadline that passed while the task was held up, for example by a
+// busy HTTP server, does not win over an event that came in time. False: the task must end.
+bool Core::handle_messages(TickType_t wait) {
+    Message message;
+    while (xQueueReceive(queue_, &message, wait) == pdTRUE) {
+        if (message.event == Event::Quit)
+            return false;
+        handle(message);
+        wait = 0;
+    }
+    return true;
+}
+
 void Core::run() {
-    while (true) {
-        Message message;
-        if (xQueueReceive(queue_, &message, ticks_to_deadline()) == pdTRUE) {
-            if (message.event == Event::Quit)
-                break;
-            handle(message);
-        }
+    while (handle_messages(ticks_to_deadline())) {
         check_deadlines();
         scan_if_possible();
     }

@@ -12,9 +12,9 @@
 // Static instance for WiFi event callbacks
 Flexifi* Flexifi::_instance = nullptr;
 
-// Guards _pendingParameterValues: the web server's task may reset while loop() connects. Not a
-// member, because that would make Flexifi impossible to copy.
-static std::mutex pendingMutex;
+// Guards the parameters' values and _pendingParameterValues, which loop() and the web server's task
+// share. Not a member, because that would make Flexifi impossible to copy.
+static std::mutex parameterMutex;
 
 Flexifi::Flexifi(AsyncWebServer* server, bool generatePassword) :
     _server(server),
@@ -551,12 +551,20 @@ FlexifiParameter* Flexifi::getParameter(const String& id) {
     return (index >= 0) ? _parameters[index] : nullptr;
 }
 
+std::unique_ptr<FlexifiParameter> Flexifi::_copyParameter(const String& id) const {
+    std::lock_guard<std::mutex> lock(parameterMutex);
+    int index = _findParameterIndex(id);
+    return std::unique_ptr<FlexifiParameter>(index >= 0 ? new FlexifiParameter(*_parameters[index]) : nullptr);
+}
+
 String Flexifi::getParameterValue(const String& id) const {
+    std::lock_guard<std::mutex> lock(parameterMutex);
     int index = _findParameterIndex(id);
     return (index >= 0) ? _parameters[index]->getValue() : "";
 }
 
 void Flexifi::setParameterValue(const String& id, const String& value) {
+    std::lock_guard<std::mutex> lock(parameterMutex);
     int index = _findParameterIndex(id);
     if (index >= 0) {
         _parameters[index]->setValue(value);
@@ -569,6 +577,7 @@ int Flexifi::getParameterCount() const {
 }
 
 String Flexifi::getParametersHTML() const {
+    std::lock_guard<std::mutex> lock(parameterMutex);
     String html = "";
     for (int i = 0; i < _parameterCount; i++) {
         if (_parameters[i]) {
@@ -695,7 +704,7 @@ bool Flexifi::_connectWithParameters(const String& ssid, const String& password,
     }
     
     {
-        std::lock_guard<std::mutex> lock(pendingMutex);
+        std::lock_guard<std::mutex> lock(parameterMutex);
         _pendingParameterValues = values;
     }
     if (!connectToWiFi(ssid, password)) {
@@ -707,7 +716,7 @@ bool Flexifi::_connectWithParameters(const String& ssid, const String& password,
 
 std::vector<std::pair<String, String>> Flexifi::_takePendingParameterValues() {
     std::vector<std::pair<String, String>> values;
-    std::lock_guard<std::mutex> lock(pendingMutex);
+    std::lock_guard<std::mutex> lock(parameterMutex);
     values.swap(_pendingParameterValues);
     return values;
 }
@@ -1377,7 +1386,10 @@ void Flexifi::_loadParameterValue(FlexifiParameter* parameter) {
     String savedValue = _storage->loadConfig(key);
     
     if (!savedValue.isEmpty()) {
-        parameter->setValue(savedValue);
+        {
+            std::lock_guard<std::mutex> lock(parameterMutex);
+            parameter->setValue(savedValue);
+        }
         FLEXIFI_LOGD("Loaded parameter: %s = %s", parameter->getID().c_str(), savedValue.c_str());
         
         // Special handling for mDNS hostname parameter

@@ -16,16 +16,16 @@ namespace FlexifiAssets {
 
     // HTML Templates
 
-// Generated from: web/templates/classic.html (minified: 750 bytes)
-const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Status</h2><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><h2>Connect</h2><form onsubmit="event.preventDefault(); connectToWiFi();"><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/classic.html (minified: 778 bytes)
+const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Status</h2><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><h2>Connect</h2><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_classic_len = sizeof(template_classic) - 1;
 
-// Generated from: web/templates/minimal.html (minified: 536 bytes)
-const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><form onsubmit="event.preventDefault(); connectToWiFi();">SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/minimal.html (minified: 564 bytes)
+const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post>SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_minimal_len = sizeof(template_minimal) - 1;
 
-// Generated from: web/templates/modern.html (minified: 1338 bytes)
-const char template_modern[] PROGMEM = R"FLEXIFI(<!doctype html><html lang=en><meta charset=UTF-8><meta content="width=device-width,initial-scale=1.0" name=viewport><title>{{TITLE}}</title><style>{{CSS_MODERN}}</style><body><div class=container><div class=header><h1>{{TITLE}}</h1><p class=subtitle>Configure your WiFi connection</div><div class=status-panel><div id=status>{{STATUS}}</div></div><div class=wifi-panel><div class=networks-header><h2>Available Networks</h2><div class=button-group><button class="btn btn-secondary btn-compact" id=manualToggleBtn>Enter Manually</button><button class="btn btn-secondary btn-compact" id=scanBtn><span id=scanBtnText>Scan</span> <span class=spinner id=scanSpinner style=display:none>⟳</span></button><button class="btn btn-danger btn-compact" id=resetBtn>Reset Configuration</button></div></div><div class=networks id=networks>{{NETWORKS}}</div></div><div class=connect-panel><div class=manual-form id=manualConnectForm style=display:none><h3>Manual Connection</h3><form id=connectForm><div class=form-group><label for=ssid>Network Name (SSID):</label><input id=ssid name=ssid required></div><div class=form-group><label for=password>Password:</label><input id=password name=password type=password></div> {{CUSTOM_PARAMETERS}} <button class="btn btn-primary btn-compact">Connect</button></form></div></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/modern.html (minified: 1366 bytes)
+const char template_modern[] PROGMEM = R"FLEXIFI(<!doctype html><html lang=en><meta charset=UTF-8><meta content="width=device-width,initial-scale=1.0" name=viewport><title>{{TITLE}}</title><style>{{CSS_MODERN}}</style><body><div class=container><div class=header><h1>{{TITLE}}</h1><p class=subtitle>Configure your WiFi connection</div><div class=status-panel><div id=status>{{STATUS}}</div></div><div class=wifi-panel><div class=networks-header><h2>Available Networks</h2><div class=button-group><button class="btn btn-secondary btn-compact" id=manualToggleBtn>Enter Manually</button><button class="btn btn-secondary btn-compact" id=scanBtn><span id=scanBtnText>Scan</span> <span class=spinner id=scanSpinner style=display:none>⟳</span></button><button class="btn btn-danger btn-compact" id=resetBtn>Reset Configuration</button></div></div><div class=networks id=networks>{{NETWORKS}}</div></div><div class=connect-panel><div class=manual-form id=manualConnectForm style=display:none><h3>Manual Connection</h3><form action=/connect id=connectForm method=post><div class=form-group><label for=ssid>Network Name (SSID):</label><input id=ssid name=ssid required></div><div class=form-group><label for=password>Password:</label><input id=password name=password type=password></div> {{CUSTOM_PARAMETERS}} <button class="btn btn-primary btn-compact">Connect</button></form></div></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_modern_len = sizeof(template_modern) - 1;
 
     // CSS Stylesheets
@@ -44,7 +44,7 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: web/js/portal.js (minified: 22217 bytes)
+// Generated from: web/js/portal.js (minified: 22606 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -186,8 +186,7 @@ function scanNetworks() {
 }
 
 function waitForScan() {
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(status => {
             if (status.scan_in_progress) {
                 setTimeout(waitForScan, 1000);
@@ -250,6 +249,15 @@ function callForm(form, method, ...args) {
     return HTMLFormElement.prototype[method].apply(form, args);
 }
 
+// The setup network is away for a moment when the device connects, and a request can then hang.
+function fetchJson(url, options) {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 5000);
+    return fetch(url, Object.assign({signal: abort.signal}, options))
+        .then(response => response.json())
+        .finally(() => clearTimeout(timer));
+}
+
 function connectToWiFi() {
     const form = getConnectForm();
     if (form && !callForm(form, 'checkValidity')) {
@@ -288,11 +296,10 @@ function connectToWiFi() {
         }
     }
     
-    fetch('/connect', {
+    fetchJson('/connect', {
         method: 'POST',
         body: data
     })
-    .then(response => response.json())
     .then(data => {
         if (data.success && !wsPath) {
             waitForConnection(ssid, Date.now() + 60000);
@@ -307,6 +314,10 @@ function connectToWiFi() {
     })
     .catch(error => {
         console.error('Connection error:', error);
+        if (!wsPath) {
+            waitForConnection(ssid, Date.now() + 60000); // Only the answer may be lost
+            return;
+        }
         updateStatus('failed', 'Connection failed');
     });
 }
@@ -319,8 +330,7 @@ function waitForConnection(ssid, deadline) {
             updateStatus('failed', 'Lost contact with the device. It may have connected to ' + ssid + ': check there, or try again.');
         }
     };
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(status => {
             const connected = status.connect_state === 'connected' && status.wifi_state === 'connected';
             if (connected && status.ssid !== ssid) {
@@ -328,7 +338,7 @@ function waitForConnection(ssid, deadline) {
             } else if (connected) {
                 updateStatus('connected', 'Connected to ' + ssid + '. New address: http://' + status.ip +
                     '/ (join ' + ssid + ' to open it). This setup network will now close.');
-            } else if (status.connect_state === 'failed') {
+            } else if (status.connect_state === 'failed' || status.connect_state === 'none') {
                 updateStatus('failed', 'Could not connect to ' + ssid + '. Check the password and try again.');
             } else {
                 again();
@@ -341,8 +351,7 @@ function waitForConnection(ssid, deadline) {
 // not.
 function checkReset(result) {
     if (!result.success) throw new Error(result.message);
-    return fetch('/status')
-        .then(response => response.json())
+    return fetchJson('/status')
         .then(status => {
             if (status.reset_state === 'failed') throw new Error('The device could not erase its settings');
             if (status.reset_state === 'pending') {
@@ -518,7 +527,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Set up form submission
     const form = document.getElementById('connectForm');
     if (form) {
-        form.addEventListener('submit', function(e) {
+        callForm(form, 'addEventListener', 'submit', function(e) {
             e.preventDefault();
             connectToWiFi();
         });
@@ -592,8 +601,7 @@ function loadInitialNetworks() {
     console.log('🔄 Loading initial networks and status...');
     
     // First check status to see if scan is in progress
-    fetch('/status')
-        .then(response => response.json())
+    fetchJson('/status')
         .then(statusData => {
             console.log('📊 Status data received:', statusData);
             

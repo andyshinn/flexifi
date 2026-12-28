@@ -5,6 +5,7 @@
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 #include "StorageManager.h"
@@ -259,6 +260,7 @@ private:
     void _initParameters();
     void _clearParameters();
     int _findParameterIndex(const String& id) const;
+    std::unique_ptr<FlexifiParameter> _copyParameter(const String& id) const; // null if unknown
     bool _addParameterToArray(FlexifiParameter* parameter);
     // Sets and saves the values (ID, value) only once the connection works
     bool _connectWithParameters(const String& ssid, const String& password,

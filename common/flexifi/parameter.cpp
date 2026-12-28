@@ -42,24 +42,19 @@ size_t skip_digits(const std::string& text, size_t at) {
     return at;
 }
 
-size_t skip_sign(const std::string& text, size_t at) {
-    return at < text.size() && (text[at] == '+' || text[at] == '-') ? at + 1 : at;
-}
-
-// Such as -1.5e3. Not strtod(), which is larger and accepts more.
+// What a number input accepts, such as -1.5e3. A browser would show "+2" or "5." as an empty field.
+// Not strtod(), which is larger and accepts more.
 bool is_number(const std::string& value) {
-    const size_t start = skip_sign(value, 0);
+    const size_t start = !value.empty() && value[0] == '-' ? 1 : 0;
     size_t at = skip_digits(value, start);
-    size_t digits = at - start;
-    if (at < value.size() && value[at] == '.') {
-        const size_t fraction = at + 1;
-        at = skip_digits(value, fraction);
-        digits += at - fraction;
-    }
-    if (digits == 0)
+    if (at < value.size() && value[at] == '.')
+        at = skip_digits(value, at + 1);
+    if (at == start || value[at - 1] == '.')
         return false;
     if (at < value.size() && (value[at] == 'e' || value[at] == 'E')) {
-        const size_t exponent = skip_sign(value, at + 1);
+        size_t exponent = at + 1;
+        if (exponent < value.size() && (value[exponent] == '+' || value[exponent] == '-'))
+            exponent++;
         at = skip_digits(value, exponent);
         if (at == exponent)
             return false;
