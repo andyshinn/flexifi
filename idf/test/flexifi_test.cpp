@@ -15,9 +15,18 @@
 
 #include "text.hpp"
 
+static int registered = 0;    // calls
+static int unregistered = 0;  // calls
+
 namespace flexifi {
-void register_routes(Core&) {}
-void unregister_routes(Core&) {}
+void register_routes(Core& core) {
+    registered++;
+    core.registered_routes = 1;
+}
+void unregister_routes(Core& core) {
+    unregistered++;
+    core.registered_routes = 0;
+}
 esp_err_t DnsResponder::start(esp_netif_t*) {
     return ESP_OK;
 }
@@ -46,6 +55,11 @@ struct Device {
         CHECK(core.begin(options, {}) == ESP_OK);
         CHECK(core.start() == ESP_OK);
         run();
+    }
+    ~Device() {
+        CHECK(core.post({.event = Core::Event::Quit}) == ESP_OK);
+        core.run();
+        xSemaphoreGive(core.done_);
     }
 
     // What Core::run() does, until there is nothing left to do now.
@@ -195,6 +209,131 @@ static void test_scan_waiters_are_bounded() {
     CHECK(completed == accepted + 1);
 }
 
+static void reset_server() {
+    fake::work.clear();
+    fake::deliveries.clear();
+    fake::server_busy_until = 0;
+    fake::server_slots = fake::kServerSlots;
+    fake::queued_work = 0;
+    registered = unregistered = 0;
+}
+
+static void test_lost_job_is_queued_again() {
+    reset_server();
+    const int64_t start = fake::now_ms;
+    fake::deliveries = {{}, {}};
+    {
+        Device device;
+        CHECK(device.core.portal_active());
+        CHECK(registered == 1);
+        CHECK(fake::queued_work == 3);
+        CHECK(fake::now_ms - start <= 20000);
+        fake::deliveries = {{}};
+    }
+    CHECK(unregistered == 1);
+    CHECK(fake::server_slots == fake::kServerSlots - 3);
+}
+
+// The first message arrives after the second one did the job.
+static void test_late_job_does_nothing() {
+    reset_server();
+    fake::deliveries = {{60000}};
+    Device device;
+    CHECK(registered == 1);
+    CHECK(fake::work.size() == 1);
+
+    // While the next job waits, which it must not end.
+    fake::deliveries = {{120000}, {120000}, {120000}, {120000}, {120000}};
+    CHECK(device.core.stop_portal() == ESP_OK);
+    device.run();
+    CHECK(registered == 1);
+    CHECK(unregistered == 1);
+    CHECK(device.core.registered_routes == 0);
+    fake::now_ms += 600000;
+    fake::serve();
+    CHECK(fake::work.empty());
+    CHECK(registered == 1);
+    CHECK(unregistered == 1);
+}
+
+static void test_late_job_after_destruction() {
+    reset_server();
+    fake::deliveries = {{60000}};
+    {
+        Device device;
+        fake::deliveries = {{60000}};
+    }
+    CHECK(registered == 1);
+    CHECK(unregistered == 1);
+    CHECK(fake::work.size() == 2);
+    {
+        // Another object, whose own job is still to come when the old messages arrive.
+        fake::deliveries = {{}, {}, {}, {}};
+        Device device;
+        CHECK(fake::work.empty());
+        CHECK(registered == 2);
+        CHECK(unregistered == 1);
+        CHECK(device.core.registered_routes == 1);
+        fake::server_slots = fake::kServerSlots;
+        fake::deliveries = {{60000}};
+    }
+    CHECK(fake::work.size() == 1);
+    fake::now_ms += 60000;
+    fake::serve();
+    CHECK(fake::work.empty());
+    CHECK(registered == 2);
+    CHECK(unregistered == 2);
+}
+
+static void test_repeated_job_runs_once() {
+    reset_server();
+    fake::deliveries = {{0, 0, 1000}};
+    {
+        Device device;
+        fake::serve();
+        CHECK(registered == 1);
+        // No token is left over that would end the next wait early.
+        CHECK(*device.core.server_done_ == 0);
+        fake::deliveries = {{2000, 2000, 3000}};
+        CHECK(device.core.stop_portal() == ESP_OK);
+        device.run();
+        CHECK(unregistered == 1);
+    }
+    fake::now_ms += 3000;
+    fake::serve();
+    CHECK(fake::work.empty());
+    CHECK(registered == 1);
+    CHECK(unregistered == 1);
+}
+
+// A slow request holds up the server; the messages must not use up its slots.
+static void test_busy_server_is_not_flooded() {
+    reset_server();
+    fake::server_busy_until = fake::now_ms + 120000;
+    Device device;
+    CHECK(fake::now_ms == fake::server_busy_until);
+    CHECK(registered == 1);
+    CHECK(fake::queued_work < fake::kServerSlots);
+    fake::serve();
+    CHECK(registered == 1);
+    CHECK(fake::server_slots == fake::kServerSlots);
+}
+
+// All slots are taken, first by others and then by our own messages.
+static void test_full_server_queue() {
+    reset_server();
+    fake::server_slots = 0;
+    fake::work.push_back({fake::now_ms + 1000, [](void*) {}, nullptr});
+    Device device;
+    CHECK(registered == 1);
+
+    fake::server_busy_until = fake::now_ms + 3600000;
+    CHECK(device.core.stop_portal() == ESP_OK);
+    device.run();
+    CHECK(fake::now_ms == fake::server_busy_until);
+    CHECK(unregistered == 1);
+}
+
 static void test_json_string() {
     const std::string bad = "\xEF\xBF\xBD";
     CHECK(json_string("a\"\\\n\x01") == R"("a\"\\\u000a\u0001")");
@@ -217,6 +356,12 @@ int main() {
     test_unstable_link_does_not_hold_portal();
     test_no_timeout_stays_disabled();
     test_scan_waiters_are_bounded();
+    test_lost_job_is_queued_again();
+    test_late_job_does_nothing();
+    test_late_job_after_destruction();
+    test_repeated_job_runs_once();
+    test_busy_server_is_not_flooded();
+    test_full_server_queue();
     test_json_string();
     printf("%d failed\n", failures);
     return failures != 0;
