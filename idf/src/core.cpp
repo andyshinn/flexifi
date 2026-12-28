@@ -781,8 +781,9 @@ void Core::run_on_server(void (*work)(Core&)) {
     while (true) {
         const bool accepted = httpd_queue_work(options_.server, run_job, number) == ESP_OK;
         queued = queued || accepted;
-        // Also after a refusal: an earlier message may still arrive.
-        if (xSemaphoreTake(server_done_, pdMS_TO_TICKS(queued ? requeue_ms : 50)) == pdTRUE)
+        // Also after a refusal: an earlier message may still arrive. 50 ms can be less than a tick.
+        const TickType_t wait = pdMS_TO_TICKS(queued ? requeue_ms : 50);
+        if (xSemaphoreTake(server_done_, std::max<TickType_t>(wait, 1)) == pdTRUE)
             return;
         if (accepted) {
             ESP_LOGW(TAG, "no answer from the HTTP server yet");
