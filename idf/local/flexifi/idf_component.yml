@@ -1,0 +1,7 @@
+# Must be the version in the root idf_component.yml: the examples ask for it.
+version: "2.0.0"
+targets:
+  - esp32
+  - esp32s3
+dependencies:
+  idf: ">=6.1"

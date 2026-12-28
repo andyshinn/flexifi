@@ -4,7 +4,7 @@ This is a test project to verify the Flexifi library works correctly when loaded
 
 ## Setup
 
-1. Make sure you have PlatformIO installed
+1. Make sure you have PlatformIO installed. `platformio.ini` uses the library from this checkout.
 2. Open this directory in PlatformIO IDE or use the CLI
 3. Build and upload to your ESP32
 
@@ -18,14 +18,12 @@ This is a test project to verify the Flexifi library works correctly when loaded
 
 When the portal is active:
 - **SSID**: `Flexifi Test`
-- **Password**: `flexifi123`
+- **Password**: generated, and printed on the serial monitor
 - **URL**: `http://192.168.4.1`
 
 ## LED Indicators
 
-- **Blinking**: Portal starting
-- **Solid On**: WiFi connected
-- **Fast Blinking**: Error state
+See [NEOPIXEL_README.md](NEOPIXEL_README.md).
 
 ## Serial Monitor
 

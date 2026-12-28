@@ -21,11 +21,9 @@ idf.py flash monitor
 
 Join the Wi-Fi network `Flexifi-Setup`. Your phone should open the page by itself; if not, go to `http://192.168.4.1/`.
 
-Inside a clone of the repository, its folder must be named `flexifi`.
-
 ## When you write your own
 
-[API.md](../../../API.md) in the component describes the requests the page can make. Two things are easy to miss:
+[API.md](https://github.com/andyshinn/flexifi/blob/main/API.md) in the component describes the requests the page can make. Two things are easy to miss:
 
 - While the device connects, its setup network moves to the channel of the new network, and the phone loses contact for a moment. Requests fail or hang then. The page gives each one a timeout and keeps asking `/status`.
 - Anyone nearby can choose a network name. Show names with `textContent`, never with `innerHTML`.
