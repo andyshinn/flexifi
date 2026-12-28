@@ -52,6 +52,29 @@ input, select, textarea {
     border-radius: 3px; 
 }
 
+/* Custom parameters: the field below its label, a checkbox next to it */
+.form-group { 
+    margin: 1em 0; 
+}
+
+.form-group input:not([type="checkbox"]), .form-group select, .form-group textarea { 
+    display: block; 
+}
+
+.form-group input[type="checkbox"] { 
+    margin-left: 8px; 
+}
+
+textarea { 
+    box-sizing: border-box; 
+    max-width: 100%; 
+    font-family: inherit; 
+}
+
+.required { 
+    color: #dc2626; 
+}
+
 #status { 
     padding: 10px; 
     margin: 10px 0; 

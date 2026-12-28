@@ -1,4 +1,38 @@
 #include "FlexifiParameter.h"
+// Only include flexifi/ headers in .cpp files: a sketch may have a variable named "flexifi", which
+// would clash with the namespace.
+#include "flexifi/parameter.hpp"
+
+namespace {
+
+static_assert(static_cast<int>(ParameterType::HIDDEN) == static_cast<int>(flexifi::FieldType::Hidden),
+              "ParameterType and FieldType must have the same order");
+
+std::string toStd(const String& text) {
+    return std::string(text.c_str(), text.length());
+}
+
+flexifi::Parameter toShared(const FlexifiParameter& parameter) {
+    flexifi::Parameter shared;
+    shared.id = toStd(parameter.getID());
+    shared.label = toStd(parameter.getLabel());
+    shared.type = static_cast<flexifi::FieldType>(parameter.getType());
+    shared.max_length = parameter.getMaxLength() > 0 ? parameter.getMaxLength() : 0;
+    shared.required = parameter.isRequired();
+    shared.placeholder = toStd(parameter.getPlaceholder());
+    for (int i = 0; parameter.getOptions() && i < parameter.getOptionCount(); i++) {
+        shared.options.push_back(toStd(parameter.getOptions()[i]));
+    }
+    // Custom HTML may offer choices that are not in the options.
+    if (shared.type == flexifi::FieldType::Select && !parameter.getCustomHTML().isEmpty()) {
+        shared.type = flexifi::FieldType::Text;
+    }
+    return shared;
+}
+
+const char LABEL_END[] = "</label>";
+
+}  // namespace
 
 FlexifiParameter::FlexifiParameter(const String& id, const String& label, const String& defaultValue, 
                                   int maxLength, ParameterType type) :
@@ -158,97 +192,36 @@ String FlexifiParameter::generateHTML() const {
         return _customHTML;
     }
     
-    String html = "<div class=\"form-group\">";
-    html += generateLabel();
-    html += generateInput();
-    html += "</div>";
-    
-    return html;
+    return String(flexifi::render_parameter(toShared(*this), toStd(_value)).c_str());
 }
 
 String FlexifiParameter::generateLabel() const {
-    String html = "<label for=\"" + _id + "\">" + _escapeHTML(_label);
-    if (_required) {
-        html += " <span class=\"required\">*</span>";
+    // The escaped label cannot contain a tag itself. A hidden field has none.
+    const std::string html = flexifi::render_parameter(toShared(*this), toStd(_value));
+    const size_t start = html.find("<label");
+    if (start == std::string::npos) {
+        return "";
     }
-    html += "</label>";
-    return html;
+    const size_t end = html.find(LABEL_END) + strlen(LABEL_END);
+    return String(html.substr(start, end - start).c_str());
 }
 
 String FlexifiParameter::generateInput() const {
-    switch (_type) {
-        case ParameterType::SELECT:
-            return _generateSelectHTML();
-        case ParameterType::TEXTAREA:
-            return _generateTextareaHTML();
-        case ParameterType::CHECKBOX:
-            return _generateCheckboxHTML();
-        default:
-            return _generateTextHTML();
+    const std::string html = flexifi::render_parameter(toShared(*this), toStd(_value));
+    const size_t label = html.find(LABEL_END);
+    if (label == std::string::npos) {
+        return String(html.c_str());
     }
+    const size_t start = label + strlen(LABEL_END);
+    return String(html.substr(start, html.rfind("</div>") - start).c_str());
 }
 
 bool FlexifiParameter::validate() const {
-    if (_required && _value.isEmpty()) {
-        return false;
-    }
-    
-    if (_value.length() > _maxLength) {
-        return false;
-    }
-    
-    // Type-specific validation
-    switch (_type) {
-        case ParameterType::EMAIL:
-            return _value.isEmpty() || _value.indexOf("@") > 0;
-        case ParameterType::NUMBER:
-            for (unsigned int i = 0; i < _value.length(); i++) {
-                if (!isdigit(_value[i]) && _value[i] != '.' && _value[i] != '-') {
-                    return false;
-                }
-            }
-            break;
-        case ParameterType::URL:
-            return _value.isEmpty() || _value.startsWith("http://") || _value.startsWith("https://");
-        default:
-            break;
-    }
-    
-    return true;
+    return getValidationError().isEmpty();
 }
 
 String FlexifiParameter::getValidationError() const {
-    if (_required && _value.isEmpty()) {
-        return _label + " is required";
-    }
-    
-    if (_value.length() > _maxLength) {
-        return _label + " must be " + String(_maxLength) + " characters or less";
-    }
-    
-    switch (_type) {
-        case ParameterType::EMAIL:
-            if (!_value.isEmpty() && _value.indexOf("@") <= 0) {
-                return _label + " must be a valid email address";
-            }
-            break;
-        case ParameterType::NUMBER:
-            for (unsigned int i = 0; i < _value.length(); i++) {
-                if (!isdigit(_value[i]) && _value[i] != '.' && _value[i] != '-') {
-                    return _label + " must be a valid number";
-                }
-            }
-            break;
-        case ParameterType::URL:
-            if (!_value.isEmpty() && !_value.startsWith("http://") && !_value.startsWith("https://")) {
-                return _label + " must be a valid URL";
-            }
-            break;
-        default:
-            break;
-    }
-    
-    return "";
+    return String(flexifi::parameter_error(toShared(*this), toStd(_value)).c_str());
 }
 
 // Private methods
@@ -270,96 +243,4 @@ void FlexifiParameter::_clearOptions() {
         _options = nullptr;
         _optionCount = 0;
     }
-}
-
-String FlexifiParameter::_escapeHTML(const String& text) const {
-    String escaped = text;
-    escaped.replace("&", "&amp;");
-    escaped.replace("<", "&lt;");
-    escaped.replace(">", "&gt;");
-    escaped.replace("\"", "&quot;");
-    escaped.replace("'", "&#39;");
-    return escaped;
-}
-
-String FlexifiParameter::_getTypeString() const {
-    switch (_type) {
-        case ParameterType::PASSWORD: return "password";
-        case ParameterType::NUMBER: return "number";
-        case ParameterType::EMAIL: return "email";
-        case ParameterType::URL: return "url";
-        case ParameterType::HIDDEN: return "hidden";
-        default: return "text";
-    }
-}
-
-String FlexifiParameter::_generateSelectHTML() const {
-    String html = "<select id=\"" + _id + "\" name=\"" + _id + "\"";
-    if (_required) html += " required";
-    html += ">";
-    
-    if (!_required) {
-        html += "<option value=\"\">-- Select --</option>";
-    }
-    
-    for (int i = 0; i < _optionCount; i++) {
-        html += "<option value=\"" + _escapeHTML(_options[i]) + "\"";
-        if (_value == _options[i]) {
-            html += " selected";
-        }
-        html += ">" + _escapeHTML(_options[i]) + "</option>";
-    }
-    
-    html += "</select>";
-    return html;
-}
-
-String FlexifiParameter::_generateTextHTML() const {
-    String html = "<input type=\"" + _getTypeString() + "\" id=\"" + _id + "\" name=\"" + _id + "\"";
-    html += " value=\"" + _escapeHTML(_value) + "\"";
-    
-    if (_maxLength > 0) {
-        html += " maxlength=\"" + String(_maxLength) + "\"";
-    }
-    
-    if (!_placeholder.isEmpty()) {
-        html += " placeholder=\"" + _escapeHTML(_placeholder) + "\"";
-    }
-    
-    if (_required) {
-        html += " required";
-    }
-    
-    html += ">";
-    return html;
-}
-
-String FlexifiParameter::_generateCheckboxHTML() const {
-    String html = "<input type=\"checkbox\" id=\"" + _id + "\" name=\"" + _id + "\" value=\"1\"";
-    
-    if (_value == "1" || _value.equalsIgnoreCase("true") || _value.equalsIgnoreCase("yes")) {
-        html += " checked";
-    }
-    
-    html += "> " + _escapeHTML(_label);
-    return html;
-}
-
-String FlexifiParameter::_generateTextareaHTML() const {
-    String html = "<textarea id=\"" + _id + "\" name=\"" + _id + "\"";
-    
-    if (_maxLength > 0) {
-        html += " maxlength=\"" + String(_maxLength) + "\"";
-    }
-    
-    if (!_placeholder.isEmpty()) {
-        html += " placeholder=\"" + _escapeHTML(_placeholder) + "\"";
-    }
-    
-    if (_required) {
-        html += " required";
-    }
-    
-    html += " rows=\"3\">" + _escapeHTML(_value) + "</textarea>";
-    return html;
 }

@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <functional>
+#include <utility>
+#include <vector>
 #include "StorageManager.h"
 
 #ifdef FLEXIFI_MDNS
@@ -174,6 +176,8 @@ public:
     String getPortalHTML() const;
 
 private:
+    friend class PortalWebServer;
+    
     AsyncWebServer* _server;
     PortalWebServer* _portalServer;
     StorageManager* _storage;
@@ -223,6 +227,7 @@ private:
     FlexifiParameter** _parameters;
     int _parameterCount;
     int _maxParameters;
+    std::vector<std::pair<String, String>> _pendingParameterValues; // Of the connection attempt
 
     // Callback functions
     std::function<void()> _onPortalStart;
@@ -255,6 +260,10 @@ private:
     void _clearParameters();
     int _findParameterIndex(const String& id) const;
     bool _addParameterToArray(FlexifiParameter* parameter);
+    // Sets and saves the values (ID, value) only once the connection works
+    bool _connectWithParameters(const String& ssid, const String& password,
+                                const std::vector<std::pair<String, String>>& values);
+    std::vector<std::pair<String, String>> _takePendingParameterValues();
     void _saveParameterValues();
     void _loadParameterValues();
     void _loadParameterValue(FlexifiParameter* parameter);
