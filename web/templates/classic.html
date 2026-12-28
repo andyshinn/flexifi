@@ -10,17 +10,6 @@
         <h1>{{TITLE}}</h1>
         
         <div class="panel">
-            <h2>Status</h2>
-            <div id="status">{{STATUS}}</div>
-        </div>
-        
-        <div class="panel">
-            <h2>WiFi Networks</h2>
-            <button onclick="scanNetworks()">Scan</button>
-            <div id="networks">{{NETWORKS}}</div>
-        </div>
-        
-        <div class="panel">
             <h2>Connect</h2>
             <form method="post" action="/connect" onsubmit="event.preventDefault(); connectToWiFi();">
                 <p>
@@ -36,6 +25,13 @@
                     <button type="submit">Connect</button>
                 </p>
             </form>
+            <div id="status">{{STATUS}}</div>
+        </div>
+        
+        <div class="panel">
+            <h2>WiFi Networks</h2>
+            <button onclick="scanNetworks()">Scan</button>
+            <div id="networks">{{NETWORKS}}</div>
         </div>
         
         <div class="panel">

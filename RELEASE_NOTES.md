@@ -41,6 +41,8 @@ ESP Component Registry.
 - An unchecked checkbox is now sent as `0`, so a saved one can be cleared
 - Parameters now also work in the classic and minimal templates
 - The setup page checks required fields before it connects
+- The classic and minimal templates have the form and the status above the network list, so a long list
+  no longer hides the result
 - Documentation moved to
   [arduino/README.md](https://github.com/andyshinn/flexifi/blob/main/arduino/README.md) and corrected: call
   `init()` first, and set options as build flags, because a `#define` in the sketch does not reach the library

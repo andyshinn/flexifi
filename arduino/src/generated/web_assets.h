@@ -16,12 +16,12 @@ namespace FlexifiAssets {
 
     // HTML Templates
 
-// Generated from: web/templates/classic.html (minified: 778 bytes)
-const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Status</h2><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><h2>Connect</h2><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/classic.html (minified: 740 bytes)
+const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Connect</h2><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_classic_len = sizeof(template_classic) - 1;
 
 // Generated from: web/templates/minimal.html (minified: 564 bytes)
-const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post>SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
+const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><form onsubmit="event.preventDefault(); connectToWiFi();" action=/connect method=post>SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_minimal_len = sizeof(template_minimal) - 1;
 
 // Generated from: web/templates/modern.html (minified: 1366 bytes)
@@ -44,7 +44,7 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: web/js/portal.js (minified: 22606 bytes)
+// Generated from: web/js/portal.js (minified: 22912 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -392,7 +392,9 @@ function resetConfig() {
             .catch(error => {
                 console.error('Reset error:', error);
                 updateStatus('error', 'Reset failed. Please try again.');
-            });
+            })
+            // The button may be far below the status
+            .finally(() => document.getElementById('status').scrollIntoView({block: 'nearest'}));
     }
 }
 
@@ -512,6 +514,8 @@ function selectNetwork(ssid) {
         const passwordInput = document.getElementById('password');
         if (passwordInput) {
             passwordInput.focus();
+            // A long list is below the form, and iOS may ignore a focus that comes this late
+            passwordInput.scrollIntoView({block: 'center'});
             console.log('🎯 Password field focused');
         }
     }, 100);

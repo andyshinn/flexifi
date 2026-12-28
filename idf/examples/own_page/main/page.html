@@ -10,14 +10,14 @@ input, button { font: inherit; box-sizing: border-box; width: 100%; margin: .2em
 #message { min-height: 3em }
 </style>
 <h1>Wi-Fi setup</h1>
-<p id="message" role="status"></p>
-<div id="networks"></div>
 <form id="form"><fieldset id="fields">
-<button type="button" id="scan">Scan again</button>
 <label>Network <input name="ssid" id="ssid" required autocapitalize="none" autocorrect="off"></label>
 <label>Password <input name="password" id="password" type="password"></label>
 <button>Connect</button>
+<button type="button" id="scan">Scan again</button>
 </fieldset></form>
+<p id="message" role="status"></p>
+<div id="networks"></div>
 <script>
 const $ = id => document.getElementById(id);
 const say = text => $('message').textContent = text;

@@ -345,7 +345,9 @@ function resetConfig() {
             .catch(error => {
                 console.error('Reset error:', error);
                 updateStatus('error', 'Reset failed. Please try again.');
-            });
+            })
+            // The button may be far below the status
+            .finally(() => document.getElementById('status').scrollIntoView({block: 'nearest'}));
     }
 }
 
@@ -465,6 +467,8 @@ function selectNetwork(ssid) {
         const passwordInput = document.getElementById('password');
         if (passwordInput) {
             passwordInput.focus();
+            // A long list is below the form, and iOS may ignore a focus that comes this late
+            passwordInput.scrollIntoView({block: 'center'});
             console.log('🎯 Password field focused');
         }
     }, 100);
