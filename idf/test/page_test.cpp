@@ -83,6 +83,15 @@ static void test_own_page(bool gzip) {
         CHECK(req.headers.count("Content-Encoding") == gzip);
         CHECK(!gzip || req.headers["Content-Encoding"] == "gzip");
     }
+    // Compressed bytes without the header that says so must not go out.
+    if (gzip) {
+        fake::max_resp_headers = 2;
+        httpd_req_t req;
+        req.user_ctx = &core;
+        CHECK(fake::routes.at("/").handler(&req) == ESP_FAIL);
+        CHECK(!req.finished && req.body.empty());
+        fake::max_resp_headers = 8;
+    }
     unregister_routes(core);
     CHECK(fake::routes.empty());
 }

@@ -19,7 +19,7 @@ options.page = std::string_view(page_start, page_end - page_start);
 | Option | Default | |
 | --- | --- | --- |
 | `Options::page` | empty | A complete HTML page in UTF-8. It is sent unchanged and used instead of `theme`; `title` is not used either. It is not copied, so it must outlive the `Flexifi` object. |
-| `Options::page_gzip` | `false` | The page is gzip-compressed. It is always sent with `Content-Encoding: gzip`, whatever the browser accepts. |
+| `Options::page_gzip` | `false` | The page is gzip-compressed. It is always sent with `Content-Encoding: gzip`, whatever the browser accepts. Needs `max_resp_headers` of at least 3 in `httpd_config_t`; the default is 8. |
 | `CONFIG_FLEXIFI_BUILTIN_PAGES` | on | In `menuconfig` under *Component config → Flexifi*. Turn it off to leave the built-in pages out of the firmware. `begin()` then returns `ESP_ERR_INVALID_ARG` if `Options::page` is empty. |
 
 Put styles and scripts into the page itself: a phone on the setup network has no internet access. [idf/examples/own_page](idf/examples/own_page) is a complete example.
@@ -87,23 +87,28 @@ ssid=Home&password=correct+horse
 
 | Field | |
 | --- | --- |
-| `ssid` | Required, 1 to 32 bytes in UTF-8 |
-| `password` | Required, but empty for an open network. Otherwise 8 to 64 bytes; 64 only for a key in hexadecimal digits. |
+| `ssid` | Required, 1 to 32 bytes. Send it in UTF-8, as `/networks.json` gives it. |
+| `password` | Required, but empty for an open network. Otherwise a passphrase of 8 to 63 bytes, or a key of 64 hexadecimal digits. |
 | one per [parameter](#parameters) | Optional |
 
 | Answer | Meaning |
 | --- | --- |
 | `{"success":true,"message":"Connection initiated"}` | The attempt starts. It replaces one in progress, and ends the current connection. |
 | `{"success":false,"message":"Invalid request"}` | `ssid` or `password` is missing, or not encoded correctly |
-| `{"success":false,"message":"The name can have up to 32 characters. A password needs 8 to 64."}` | A value has the wrong length |
+| `{"success":false,"message":"The name can have up to 32 characters. A password needs 8 to 64."}` | A value has the wrong length or contains a zero byte |
 | `{"success":false,"message":"<text for the user>"}` | The value of a parameter is not valid |
 | `{"success":false,"message":"Busy. Please try again."}` | See above |
 
-After `success: false`, nothing was connected or saved.
+After `success: false`, nothing was connected or saved. Only the length and zero bytes are checked: other mistakes, such as 64 characters that are not hexadecimal, make the attempt fail.
 
 The body needs a `Content-Length` and can have up to 512 bytes, plus `id.size() + 2 + 3 * max_length` for each parameter. That sum can be at most 9999, or `begin()` fails. If it is larger or chunked, or takes more than 2 seconds to arrive, the device closes the connection without an answer.
 
-The attempt ends after `Options::connect_timeout_ms`, 15 seconds by default. Ask `/status` until `connect_state` is no longer `connecting`. The network is saved only if the connection works. The portal then stays open for 15 more seconds, so that the page can show the result, and closes. If the page never gets an answer again, the device has probably connected.
+The attempt ends after `Options::connect_timeout_ms`, 15 seconds by default. Ask `/status` until `connect_state` is no longer `connecting`. The network is saved only if the connection works. The portal then normally stays open for 15 more seconds, so that the page can show the result, and closes. There are two exceptions:
+
+- It closes earlier if `Options::portal_timeout_ms` runs out first.
+- It stays open if the new connection is lost in that time.
+
+So if the page gets no more answers, it cannot know the result: the device may have connected, or the portal may have timed out.
 
 ## `GET /status`
 

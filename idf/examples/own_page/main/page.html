@@ -63,7 +63,7 @@ async function connect(ssid, body) {
   const status = await poll(s => s.connect_state == 'failed' || s.connect_state == 'none' ||
       s.connect_state == 'connected' && s.wifi_state == 'connected', 60);
   if (!status) {
-    say('Lost contact with the device. If its setup network is gone, it has connected to ' + ssid + '.');
+    say('Lost contact with the device. It may have connected to ' + ssid + ': check there, or try again.');
   } else if (status.connect_state != 'connected') {
     say('Could not connect to ' + ssid + '. Check the password and try again.');
   } else if (status.ssid != ssid) {

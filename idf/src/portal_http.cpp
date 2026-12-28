@@ -116,8 +116,11 @@ esp_err_t get_page(httpd_req_t* req) {
     if (options.page.empty())
         return send_builtin_page(req);
 #endif
-    if (options.page_gzip)
-        httpd_resp_set_hdr(req, "Content-Encoding", "gzip");
+    // The server may be set up for too few headers. Without this one the page would be garbage.
+    if (options.page_gzip && httpd_resp_set_hdr(req, "Content-Encoding", "gzip") != ESP_OK) {
+        ESP_LOGE(TAG, "page_gzip needs max_resp_headers of at least 3");
+        return ESP_FAIL;
+    }
     return httpd_resp_send(req, options.page.data(), options.page.size());
 }
 
