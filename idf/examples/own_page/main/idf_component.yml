@@ -1,0 +1,5 @@
+dependencies:
+  andyshinn/flexifi:
+    version: "^2.0.0"
+    # The copy of the component around this example. The registry removes this line.
+    override_path: "../../../../"
