@@ -412,6 +412,7 @@ static void test_changed_definitions() {
         device.run();
         device.got_ip();
     }
+    const std::string saved = fake::nvs["parameters"];
     {
         // Another order and other types; "port" is not declared.
         Device device(300000,
@@ -429,8 +430,14 @@ static void test_changed_definitions() {
         CHECK(device.core.parameter("port") == "1");
     }
 
+    // A former password must not appear on the page.
+    ParameterValues secret(1);
+    secret[0] = "secret";
+    CHECK(store_parameters({field("token", FieldType::Password)}, secret) == ESP_OK);
+    CHECK(load_parameters({field("token", FieldType::Password)})[0] == "secret");
+    CHECK(!load_parameters({field("token", FieldType::Text)})[0]);
+
     // Damaged data, cut short at every length.
-    const std::string saved = fake::nvs["parameters"];
     for (size_t size = 0; size < saved.size(); size++) {
         fake::nvs["parameters"] = saved.substr(0, size);
         const ParameterValues values = load_parameters(kFields);

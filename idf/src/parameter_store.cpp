@@ -12,9 +12,11 @@ namespace {
 
 const char* TAG = "flexifi";
 // One entry for all values: a save is then all or nothing, and IDs can be longer than NVS keys.
-// For each value: size of the ID (1 byte), size of the value (2 bytes, low byte first), ID, value.
+// For each value: size of the ID (1 byte, plus kSecret for a password), size of the value (2 bytes,
+// low byte first), ID, value.
 const char* kKey = "parameters";
 constexpr size_t kHeader = 3;
+constexpr unsigned char kSecret = 0x80;
 constexpr size_t kBaseConnectBody = 512;
 
 std::string read_blob() {
@@ -84,7 +86,8 @@ ParameterValues load_parameters(const std::vector<Parameter>& parameters) {
     std::string_view rest = blob;
     while (rest.size() >= kHeader) {
         const auto byte = [&](size_t at) { return static_cast<unsigned char>(rest[at]); };
-        const size_t id_size = byte(0);
+        const bool secret = byte(0) & kSecret;
+        const size_t id_size = byte(0) & ~kSecret;
         const size_t value_size = byte(1) | byte(2) << 8;
         rest.remove_prefix(kHeader);
         if (id_size + value_size > rest.size())
@@ -97,7 +100,9 @@ ParameterValues load_parameters(const std::vector<Parameter>& parameters) {
             const Parameter& p = parameters[i];
             if (p.id != id)
                 continue;
-            if (well_formed(p, value) && parameter_error(p, value).empty()) {
+            // The page would show a former password if the field now has another type.
+            const bool exposed = secret && p.type != FieldType::Password;
+            if (!exposed && well_formed(p, value) && parameter_error(p, value).empty()) {
                 values[i] = value;
             } else {
                 ESP_LOGW(TAG, "saved '%s' is no longer valid, using its default", p.id.c_str());
@@ -114,7 +119,8 @@ esp_err_t store_parameters(const std::vector<Parameter>& parameters,
         if (!values[i])
             continue;
         const std::string& id = parameters[i].id;
-        blob += static_cast<char>(id.size());
+        const bool secret = parameters[i].type == FieldType::Password;
+        blob += static_cast<char>(id.size() | (secret ? kSecret : 0));
         blob += static_cast<char>(values[i]->size() & 0xFF);
         blob += static_cast<char>(values[i]->size() >> 8);
         blob += id;
