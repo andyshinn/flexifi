@@ -112,8 +112,8 @@ String host = portal.getParameterValue("mqtt_host");
 
 Without a password, the portal is an open network. `Flexifi portal(&server, true)` generates one of 8
 letters and digits, without characters that look alike. It is used when `startPortal()` gets no password.
-Show it on a display with `getGeneratedPassword()`; with
-`-DFLEXIFI_DEBUG_LEVEL=3`, it is also logged every 30 seconds.
+Show it on a display with `getGeneratedPassword()`; with both
+[debug flags](#build-flags) at 3, it is also logged every 30 seconds.
 
 ## Custom template
 
