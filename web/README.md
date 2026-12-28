@@ -8,7 +8,7 @@ The setup pages of both versions. `templates/` has one HTML file per theme, `css
   regenerate it from the root of the repository and commit the result. CI fails if it is stale.
 
   ```bash
-  uv run --no-project --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
+  uv run --no-project --python 3.13 --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
   ```
 
   Use that version of `minify-html`: others write different output.

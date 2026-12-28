@@ -30,7 +30,7 @@ Never publish by hand or from a branch.
 - Web assets (HTML/CSS/JS) are embedded in the Arduino library with `tools/embed_assets.py`, by hand; the ESP-IDF component embeds `web/` itself
 - Source files are in `web/` directory
 - Generated embedded assets are in `arduino/src/generated/`
-- To regenerate assets: `uv run --no-project --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py`
+- To regenerate assets: `uv run --no-project --python 3.13 --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py`
 - CI fails if the generated files are stale
 
 ### Packages

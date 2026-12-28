@@ -27,7 +27,7 @@ jobs:
       - run: python3 tools/check_docs.py
       - name: Check that the embedded pages are up to date
         run: |
-          uv run --no-project --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
+          uv run --no-project --python 3.13 --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
           git add --intent-to-add arduino/src/generated
           git diff --exit-code arduino/src/generated
 

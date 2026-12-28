@@ -34,7 +34,7 @@ fatal error: generated/web_assets.h: No such file or directory
 
 The published library contains this file. In a checkout, regenerate it from the root of the repository:
 ```bash
-uv run --no-project --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
+uv run --no-project --python 3.13 --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
 ```
 
 ---
