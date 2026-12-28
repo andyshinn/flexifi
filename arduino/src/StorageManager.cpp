@@ -673,6 +673,7 @@ bool StorageManager::updateProfileLastUsed(const String& ssid) {
         if (_preferLittleFS && _littleFSAvailable) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
 #endif
@@ -681,6 +682,7 @@ bool StorageManager::updateProfileLastUsed(const String& ssid) {
 #ifndef FLEXIFI_DISABLE_NVS
         if (_nvsAvailable) {
             if (_saveNVS(PROFILES_KEY, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
         }
@@ -689,6 +691,7 @@ bool StorageManager::updateProfileLastUsed(const String& ssid) {
         if (!_preferLittleFS && _littleFSAvailable) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
 #endif
