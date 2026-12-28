@@ -7,6 +7,9 @@
 
 namespace flexifi {
 
+// The Arduino library uses other names and formats.
+inline constexpr const char* kNvsNamespace = "flexifi_idf";
+
 inline constexpr size_t kMaxSsid = 32;
 inline constexpr size_t kMaxPassword = 64;
 inline constexpr size_t kMaxNetworks = 10;
@@ -27,5 +30,8 @@ void upsert(std::vector<Network>& networks, const std::string& ssid, const std::
 // Unreadable or invalid entries are skipped, never fatal.
 std::vector<Network> load_networks();
 esp_err_t store_networks(const std::vector<Network>& networks);
+
+// Erases the key if there is no data.
+esp_err_t write_blob(const char* key, const void* data, size_t size);
 
 }  // namespace flexifi

@@ -9,7 +9,8 @@ enable_testing()
 
 set(core ${CMAKE_CURRENT_SOURCE_DIR}/../src/core.cpp CACHE FILEPATH "core.cpp to test")
 add_executable(flexifi_test
-    flexifi_test.cpp ${core} ../src/network_store.cpp ../src/text.cpp
+    flexifi_test.cpp ${core} ../src/network_store.cpp ../src/parameter_store.cpp
+    ../src/text.cpp
     ../../common/flexifi/html.cpp ../../common/flexifi/parameter.cpp
     ../../common/flexifi/password.cpp)
 target_include_directories(flexifi_test PRIVATE fake ../include ../src ../../common)

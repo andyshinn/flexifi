@@ -1,6 +1,7 @@
 #include "text.hpp"
 
 #include <cstdio>
+#include <utility>
 
 namespace flexifi {
 
@@ -106,19 +107,23 @@ static bool url_decode(std::string_view in, std::string& out) {
     return true;
 }
 
-bool form_field(std::string_view body, std::string_view name, std::string& value) {
+FormField form_field(std::string_view body, std::string_view name, std::string& value) {
     while (!body.empty()) {
         const size_t end = body.find('&');
         const std::string_view pair = body.substr(0, end);
         const size_t equals = pair.find('=');
-        if (equals != std::string_view::npos && pair.substr(0, equals) == name) {
-            return url_decode(pair.substr(equals + 1), value);
+        if (pair.substr(0, equals) == name) {
+            std::string decoded;
+            if (equals == std::string_view::npos || !url_decode(pair.substr(equals + 1), decoded))
+                return FormField::Malformed;
+            value = std::move(decoded);
+            return FormField::Found;
         }
         if (end == std::string_view::npos)
             break;
         body.remove_prefix(end + 1);
     }
-    return false;
+    return FormField::Missing;
 }
 
 }  // namespace flexifi

@@ -10,7 +10,6 @@ namespace flexifi {
 namespace {
 
 const char* TAG = "flexifi";
-const char* kNamespace = "flexifi_idf";  // the Arduino library uses other names and formats
 const char* kKey = "networks";
 
 struct Record {
@@ -49,7 +48,7 @@ void upsert(std::vector<Network>& networks, const std::string& ssid, const std::
 std::vector<Network> load_networks() {
     std::vector<Network> networks;
     nvs_handle_t nvs;
-    if (nvs_open(kNamespace, NVS_READONLY, &nvs) != ESP_OK)
+    if (nvs_open(kNvsNamespace, NVS_READONLY, &nvs) != ESP_OK)
         return networks;
 
     size_t size = 0;
@@ -90,22 +89,27 @@ esp_err_t store_networks(const std::vector<Network>& networks) {
         memcpy(r.password, n.password.data(), n.password.size());
     }
 
-    nvs_handle_t nvs;
-    esp_err_t err = nvs_open(kNamespace, NVS_READWRITE, &nvs);
-    if (err == ESP_OK) {
-        if (records.empty()) {
-            err = nvs_erase_key(nvs, kKey);
-            if (err == ESP_ERR_NVS_NOT_FOUND)
-                err = ESP_OK;
-        } else {
-            err = nvs_set_blob(nvs, kKey, records.data(), records.size() * sizeof(Record));
-        }
-        if (err == ESP_OK)
-            err = nvs_commit(nvs);
-        nvs_close(nvs);
-    }
+    const esp_err_t err = write_blob(kKey, records.data(), records.size() * sizeof(Record));
     if (err != ESP_OK)
         ESP_LOGE(TAG, "saving networks failed: %s", esp_err_to_name(err));
+    return err;
+}
+
+esp_err_t write_blob(const char* key, const void* data, size_t size) {
+    nvs_handle_t nvs;
+    esp_err_t err = nvs_open(kNvsNamespace, NVS_READWRITE, &nvs);
+    if (err != ESP_OK)
+        return err;
+    if (size == 0) {
+        err = nvs_erase_key(nvs, key);
+        if (err == ESP_ERR_NVS_NOT_FOUND)
+            err = ESP_OK;
+    } else {
+        err = nvs_set_blob(nvs, key, data, size);
+    }
+    if (err == ESP_OK)
+        err = nvs_commit(nvs);
+    nvs_close(nvs);
     return err;
 }
 

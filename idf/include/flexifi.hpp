@@ -7,6 +7,7 @@
 
 #include "esp_err.h"
 #include "esp_http_server.h"
+#include "flexifi/parameter.hpp"
 
 namespace flexifi {
 
@@ -28,6 +29,9 @@ struct Options {
     // it stays open.
     uint32_t portal_timeout_ms = 300000;
     uint32_t connect_timeout_ms = 15000;
+    // The app's own fields on the setup page. begin() fails if an ID is invalid or used twice, if a
+    // max_length is 0, or if 512 plus `id.size() + 2 + 3 * max_length` of each exceeds 9999.
+    std::vector<Parameter> parameters = {};
 };
 
 struct SavedNetwork {
@@ -96,6 +100,14 @@ class Flexifi {
     // stays in saved_networks(). An attempt in progress may still connect, but is not saved.
     esp_err_t forget(const std::string& ssid);
     esp_err_t forget_all();
+
+    // The saved value of one of Options::parameters, or its default. Empty if it is not declared.
+    // The setup page saves new values once its connection works, just before `connected`.
+    std::string parameter(const std::string& id) const;
+    // Back to the defaults; the methods above only forget networks. Done later on Flexifi's task.
+    // If flash cannot be written, the error is logged and the values stay. An attempt in progress
+    // does not save its values.
+    esp_err_t forget_parameters();
 
   private:
     struct Impl;

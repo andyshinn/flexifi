@@ -12,6 +12,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "network_store.hpp"
+#include "parameter_store.hpp"
 
 namespace flexifi {
 
@@ -36,7 +37,10 @@ class Core {
     esp_err_t start() {
         return post({.event = Event::Start});
     }
-    esp_err_t connect(const std::string& ssid, const std::string& password);
+    // `parameters` are saved together with the network.
+    esp_err_t connect(const std::string& ssid,
+                      const std::string& password,
+                      ParameterValues parameters = {});
     esp_err_t start_portal() {
         return post({.event = Event::StartPortal});
     }
@@ -45,6 +49,12 @@ class Core {
     }
     esp_err_t forget(const std::string& ssid);
     esp_err_t forget_all();
+    std::string parameter(const std::string& id) const;
+    esp_err_t forget_parameters() {
+        return post({.event = Event::ForgetParameters});
+    }
+    // Reads the app's fields of a /connect body. Returns what is wrong, for the user, or nothing.
+    std::string read_parameters(std::string_view body, ParameterValues& values) const;
 
     esp_err_t scan(ScanDone done);
 
@@ -72,6 +82,7 @@ class Core {
         StopPortal,
         Forget,
         ForgetAll,
+        ForgetParameters,
         Scan,
         StaDisconnected,
         GotIp,
@@ -91,6 +102,7 @@ class Core {
         Network network;
         uint32_t request = 0;  // connect() call it belongs to; 0: a saved network
         bool save = true;
+        ParameterValues parameters = {};  // submitted with it
     };
     // Calls are numbered, so a late result is not taken for that of a newer call.
     struct Requests {
@@ -121,6 +133,8 @@ class Core {
     void set_state(WifiState state, const std::string& ssid = {}, const std::string& ip = {});
     void finish_request(Requests& requests, uint32_t request, bool ok);
     void forget_saved(const std::string* ssid, uint32_t request);
+    void save_parameters(ParameterValues submitted);
+    void forget_saved_parameters();
 
     void open_portal();
     void close_portal();
@@ -173,7 +187,9 @@ class Core {
     bool portal_active_ = false;
     bool scanning_ = false;
     int64_t last_scan_ = 0;
+    ParameterValues parameters_;  // saved ones
     Requests connects_;
+    ParameterValues submitted_;  // with connect() call connects_.latest, until the task takes them
     Requests resets_;
 };
 
