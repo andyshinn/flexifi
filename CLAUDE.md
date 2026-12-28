@@ -23,12 +23,12 @@ This file contains important project information and conventions for Claude Code
 
 ### Asset Management
 - Web assets (HTML/CSS/JS) are embedded at build time via `tools/embed_assets.py`
-- Source files are in `src/web/` directory
-- Generated embedded assets are in `src/generated/`
-- To regenerate assets: `rm -rf src/generated/ && python3 tools/embed_assets.py`
+- Source files are in `web/` directory
+- Generated embedded assets are in `arduino/src/generated/`
+- To regenerate assets: `python3 tools/embed_assets.py`
 
 ### Test Project Structure
-- `test_project/` contains local development environment
+- `arduino/test_project/` contains local development environment
 - Uses NeoPixel RGB LED for status indication
 - NeoPixel power pin configuration: `NEOPIXEL_POWER_PIN = 2`
 - ESP_LOG debugging enabled for comprehensive logging

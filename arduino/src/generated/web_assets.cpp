@@ -4,9 +4,9 @@
 namespace FlexifiAssets {
 
 const char* getTemplate(const char* name) {
-    if (strcmp(name, "modern") == 0) return template_modern;
     if (strcmp(name, "classic") == 0) return template_classic;
     if (strcmp(name, "minimal") == 0) return template_minimal;
+    if (strcmp(name, "modern") == 0) return template_modern;
     return nullptr;
 }
 
@@ -24,9 +24,9 @@ const char* getJS(const char* name) {
 
 // Size functions
 size_t getTemplateSize(const char* name) {
-    if (strcmp(name, "modern") == 0) return template_modern_len;
     if (strcmp(name, "classic") == 0) return template_classic_len;
     if (strcmp(name, "minimal") == 0) return template_minimal_len;
+    if (strcmp(name, "modern") == 0) return template_modern_len;
     return 0;
 }
 

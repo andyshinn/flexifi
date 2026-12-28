@@ -8,6 +8,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_wifi.h"
+#include "flexifi/password.hpp"
 #include "text.hpp"
 
 namespace flexifi {
@@ -32,15 +33,6 @@ constexpr size_t kMaxScanWaiters = 8;
 
 int64_t now_ms() {
     return esp_timer_get_time() / 1000;
-}
-
-std::string random_password() {
-    static const char kAlphabet[] = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    std::string password;
-    for (int i = 0; i < 10; i++) {
-        password += kAlphabet[esp_random() % (sizeof(kAlphabet) - 1)];
-    }
-    return password;
 }
 
 bool portal_has_clients() {
@@ -677,7 +669,7 @@ void Core::open_portal() {
 
     std::string password = options_.ap_password;
     if (password.empty() && options_.generate_password)
-        password = random_password();
+        password = random_password(10, esp_random);
     wifi_config_t config = {};
     memcpy(config.ap.ssid, options_.ap_ssid.data(), options_.ap_ssid.size());
     config.ap.ssid_len = options_.ap_ssid.size();

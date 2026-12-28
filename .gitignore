@@ -179,6 +179,7 @@ screenshots/
 # Custom PlatformIO configs (keep the example)
 platformio.ini
 !platformio.ini.example
+!arduino/test_project/platformio.ini
 
 # Development notes
 NOTES.md

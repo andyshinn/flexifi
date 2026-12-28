@@ -13,9 +13,6 @@ lib_deps =
     ESPAsyncWebServer
     ArduinoJson
 
-# Auto-embed web assets before compilation
-extra_scripts = 
-    pre:tools/embed_assets.py
 
 # Monitor configuration
 monitor_speed = 115200

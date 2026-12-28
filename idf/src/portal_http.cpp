@@ -6,6 +6,7 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_timer.h"
+#include "flexifi/html.hpp"
 #include "lwip/sockets.h"
 #include "text.hpp"
 

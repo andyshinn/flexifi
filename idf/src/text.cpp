@@ -4,33 +4,6 @@
 
 namespace flexifi {
 
-std::string html_escape(std::string_view text) {
-    std::string out;
-    out.reserve(text.size());
-    for (char c : text) {
-        switch (c) {
-            case '&':
-                out += "&amp;";
-                break;
-            case '<':
-                out += "&lt;";
-                break;
-            case '>':
-                out += "&gt;";
-                break;
-            case '"':
-                out += "&quot;";
-                break;
-            case '\'':
-                out += "&#39;";
-                break;
-            default:
-                out += c;
-        }
-    }
-    return out;
-}
-
 // Bytes in the character that `text` starts with, or 0 if it is not valid UTF-8.
 static size_t utf8_size(std::string_view text) {
     const auto byte = [&](size_t at) { return static_cast<unsigned char>(text[at]); };

@@ -304,10 +304,10 @@ GET  /networks.json     - Network list (JSON)
 
 ## Examples
 
-- **[basic_usage](examples/basic_usage/)** - Simple portal setup
-- **[advanced_callbacks](examples/advanced_callbacks/)** - Event handling and custom logic
-- **[custom_template](examples/custom_template/)** - Custom UI templates
-- **[multi_server](examples/multi_server/)** - Using with existing web server
+- **[basic_usage](arduino/examples/basic_usage/)** - Simple portal setup
+- **[advanced_callbacks](arduino/examples/advanced_callbacks/)** - Event handling and custom logic
+- **[custom_template](arduino/examples/custom_template/)** - Custom UI templates
+- **[multi_server](arduino/examples/multi_server/)** - Using with existing web server
 
 ## Storage System
 
@@ -342,7 +342,7 @@ lib_deps =
 
 **Assets not found:**
 ```bash
-rm -rf src/generated/ && python3 tools/embed_assets.py
+python3 tools/embed_assets.py
 ```
 
 **Enable debug logging:**

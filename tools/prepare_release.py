@@ -37,20 +37,20 @@ def validate_structure():
     
     required_files = [
         "library.json",
-        "src/Flexifi.h",
-        "src/Flexifi.cpp",
-        "src/TemplateManager.h",
-        "src/TemplateManager.cpp",
-        "src/StorageManager.h",
-        "src/StorageManager.cpp",
-        "src/PortalWebServer.h",
-        "src/PortalWebServer.cpp",
-        "src/FlexifiParameter.h",
-        "src/FlexifiParameter.cpp",
+        "arduino/src/Flexifi.h",
+        "arduino/src/Flexifi.cpp",
+        "arduino/src/TemplateManager.h",
+        "arduino/src/TemplateManager.cpp",
+        "arduino/src/StorageManager.h",
+        "arduino/src/StorageManager.cpp",
+        "arduino/src/PortalWebServer.h",
+        "arduino/src/PortalWebServer.cpp",
+        "arduino/src/FlexifiParameter.h",
+        "arduino/src/FlexifiParameter.cpp",
         "README.md",
-        "examples/basic_usage/basic_usage.ino",
-        "examples/advanced_callbacks/advanced_callbacks.ino",
-        "examples/state_machine/state_machine.ino"
+        "arduino/examples/basic_usage/basic_usage.ino",
+        "arduino/examples/advanced_callbacks/advanced_callbacks.ino",
+        "arduino/examples/state_machine/state_machine.ino"
     ]
     
     missing_files = []
@@ -76,7 +76,7 @@ def validate_generated_assets():
     """Validate that generated assets exist and are not empty"""
     print("🔍 Validating generated assets...")
     
-    assets_dir = Path("src/generated")
+    assets_dir = Path("arduino/src/generated")
     header_file = assets_dir / "web_assets.h"
     impl_file = assets_dir / "web_assets.cpp"
     
@@ -195,7 +195,7 @@ def main():
     else:
         print("✅ Release preparation completed successfully!")
         print("\n📦 Ready for package publication:")
-        print("   1. Commit generated assets: git add src/generated/ && git commit")
+        print("   1. Commit generated assets: git add arduino/src/generated/ && git commit")
         print("   2. Create tag: git tag -a v$(cat library.json | grep version | cut -d'\"' -f4)")
         print("   3. Push: git push && git push --tags")
         print("   4. Publish to PlatformIO registry")

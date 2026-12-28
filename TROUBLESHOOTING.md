@@ -34,7 +34,7 @@ fatal error: generated/web_assets.h: No such file or directory
 **Solution**: Regenerate web assets:
 ```bash
 # Delete generated assets
-rm -rf src/generated/
+rm -rf arduino/src/generated/
 
 # Regenerate (from library root)
 python3 tools/embed_assets.py
@@ -187,7 +187,7 @@ void loop() {
 
 If you're still experiencing issues:
 
-1. **Check examples**: Look at the [examples directory](examples/) for working code
+1. **Check examples**: Look at the [examples directory](arduino/examples/) for working code
 2. **Enable debug logging**: Set `FLEXIFI_DEBUG_LEVEL 4` for detailed output
 3. **Check hardware**: Verify ESP32 power supply and connections
 4. **Report bugs**: Create an issue on [GitHub](https://github.com/andyshinn/flexifi/issues) with:

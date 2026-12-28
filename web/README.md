@@ -5,7 +5,7 @@ This directory contains the web assets (HTML, CSS, JavaScript) for the Flexifi c
 ## 📁 Directory Structure
 
 ```
-src/web/
+web/
 ├── templates/         # HTML templates
 │   ├── modern.html    # Modern responsive template
 │   ├── classic.html   # Traditional form-based template
@@ -31,8 +31,8 @@ python3 tools/embed_assets.py
 ```
 
 This generates:
-- `src/generated/web_assets.h` - Header with embedded assets
-- `src/generated/web_assets.cpp` - Implementation with lookup functions
+- `arduino/src/generated/web_assets.h` - Header with embedded assets
+- `arduino/src/generated/web_assets.cpp` - Implementation with lookup functions
 
 ### 3. Build Project
 The embedded assets are automatically included when you compile the Flexifi library.
@@ -118,7 +118,7 @@ To regenerate assets (if you've modified templates):
 
 ```bash
 # Delete existing assets
-rm -rf src/generated/
+rm -rf arduino/src/generated/
 
 # Regenerate assets
 python3 tools/embed_assets.py
@@ -189,7 +189,7 @@ You can modify the TemplateManager to load from LittleFS during development:
 ## 🔍 Debugging
 
 ### Asset Loading Issues
-1. Check generated files exist in `src/generated/`
+1. Check generated files exist in `arduino/src/generated/`
 2. Verify embedding script ran without errors
 3. Ensure TemplateManager includes the generated header
 4. Check serial output for template loading messages

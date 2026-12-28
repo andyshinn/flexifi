@@ -33,11 +33,20 @@
     ],
     "export": {
         "include": [
-            "src",
-            "tools"
+            "arduino/src",
+            "arduino/examples",
+            "common/flexifi"
         ]
     },
-    "scripts": {
-        "postinstall": "tools/embed_assets.py"
+    "build": {
+        "srcDir": ".",
+        "includeDir": "arduino/src",
+        "srcFilter": [
+            "+<arduino/src/>",
+            "+<common/flexifi/>"
+        ],
+        "flags": [
+            "-I common"
+        ]
     }
 }
