@@ -13,6 +13,17 @@ input, select, textarea {
     margin: 2px; 
 }
 
+textarea { 
+    box-sizing: border-box; 
+    max-width: 100%; 
+    font-family: inherit; 
+    vertical-align: top; 
+}
+
+.required { 
+    color: #dc2626; 
+}
+
 #status { 
     padding: 5px; 
     margin: 10px 0; 

@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <ESPAsyncWebServer.h>
 #include <functional>
+#include <utility>
+#include <vector>
 #include "StorageManager.h"
 
 #ifdef FLEXIFI_MDNS
@@ -152,6 +154,9 @@ public:
     String getNetworksJSON() const;
     unsigned long getScanTimeRemaining() const; // Returns ms until next scan allowed
     bool connectToWiFi(const String& ssid, const String& password);
+    // Sets and saves the parameter values (ID, value) only once the connection works
+    bool connectToWiFi(const String& ssid, const String& password,
+                       const std::vector<std::pair<String, String>>& parameterValues);
     WiFiState getWiFiState() const;
     String getConnectedSSID() const;
     void setMinSignalQuality(int quality);
@@ -223,6 +228,7 @@ private:
     FlexifiParameter** _parameters;
     int _parameterCount;
     int _maxParameters;
+    std::vector<std::pair<String, String>> _pendingParameterValues; // Of the connection attempt
 
     // Callback functions
     std::function<void()> _onPortalStart;

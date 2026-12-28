@@ -56,7 +56,6 @@ private:
     String _injectEmbeddedAssets(const String& html, const String& templateName) const;
     
     // Utility methods
-    String _escapeHTML(const String& text) const;
     String _sanitizeTemplate(const String& html) const;
 };
 

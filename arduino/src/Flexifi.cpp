@@ -3,6 +3,7 @@
 #include "StorageManager.h"
 #include "TemplateManager.h"
 #include "FlexifiParameter.h"
+#include "flexifi/password.hpp"
 #include <WiFi.h>
 #include <ArduinoJson.h>
 #include <DNSServer.h>
@@ -681,6 +682,21 @@ bool Flexifi::connectToWiFi(const String& ssid, const String& password) {
     return true;
 }
 
+bool Flexifi::connectToWiFi(const String& ssid, const String& password,
+                            const std::vector<std::pair<String, String>>& parameterValues) {
+    if (_wifiState == WiFiState::CONNECTING) {
+        FLEXIFI_LOGW("Already connecting to network");
+        return false; // The pending values belong to that attempt
+    }
+    
+    _pendingParameterValues = parameterValues;
+    if (!connectToWiFi(ssid, password)) {
+        _pendingParameterValues.clear();
+        return false;
+    }
+    return true;
+}
+
 WiFiState Flexifi::getWiFiState() const {
     return _wifiState;
 }
@@ -781,6 +797,7 @@ void Flexifi::reset() {
     _wifiState = WiFiState::DISCONNECTED;
     _currentSSID = "";
     _currentPassword = "";
+    _pendingParameterValues.clear();
     _autoConnectRetryCount = 0;
     _lastAutoConnectAttempt = 0;
     _autoConnectLimitReachedLogged = false;
@@ -881,6 +898,7 @@ void Flexifi::_handleWiFiEvents() {
         // Check for timeout
         if (now - _connectStartTime > _connectTimeout) {
             FLEXIFI_LOGW("WiFi connection timeout");
+            _pendingParameterValues.clear();
             _onWiFiStateChange(WiFiState::FAILED);
             
             // Trigger callback
@@ -902,6 +920,11 @@ void Flexifi::_handleWiFiEvents() {
             FLEXIFI_LOGI("WiFi connected successfully");
             _onWiFiStateChange(WiFiState::CONNECTED);
             
+            for (const auto& value : _pendingParameterValues) {
+                setParameterValue(value.first, value.second);
+            }
+            _pendingParameterValues.clear();
+            
             // Save configuration
             saveConfig();
             
@@ -920,6 +943,7 @@ void Flexifi::_handleWiFiEvents() {
             
         } else if (status == WL_CONNECT_FAILED || status == WL_NO_SSID_AVAIL) {
             FLEXIFI_LOGW("WiFi connection failed");
+            _pendingParameterValues.clear();
             _onWiFiStateChange(WiFiState::FAILED);
             
             // Trigger callback
@@ -1352,15 +1376,5 @@ void Flexifi::_loadParameterValue(FlexifiParameter* parameter) {
 
 // Password generation implementation
 String Flexifi::_generatePassword(int length) {
-    const char charset[] = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
-    String password = "";
-    
-    // Seed random number generator with MAC address and current time
-    randomSeed(micros() + esp_random());
-    
-    for (int i = 0; i < length; i++) {
-        password += charset[random(0, sizeof(charset) - 1)];
-    }
-    
-    return password;
+    return String(flexifi::random_password(length, esp_random).c_str());
 }

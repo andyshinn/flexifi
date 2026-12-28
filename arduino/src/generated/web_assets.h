@@ -30,21 +30,21 @@ const size_t template_modern_len = sizeof(template_modern) - 1;
 
     // CSS Stylesheets
 
-// Generated from: web/css/classic.css (minified: 794 bytes)
-const char css_classic[] PROGMEM = R"FLEXIFI(body{background:#f5f5f5;margin:0;padding:20px;font-family:Arial,sans-serif}.container{background:#fff;border-radius:5px;max-width:600px;margin:0 auto;padding:20px;box-shadow:0 2px 10px #0000001a}h1{color:#333;text-align:center}h2{color:#666;border-bottom:2px solid #eee;padding-bottom:10px}.panel{border:1px solid #ddd;border-radius:5px;margin-bottom:20px;padding:15px}button{color:#fff;cursor:pointer;background:#007cba;border:none;border-radius:3px;padding:10px 20px}button:hover{background:#005a8b}input,select,textarea{border:1px solid #ddd;border-radius:3px;margin:5px 0;padding:8px}#status{background:#f0f0f0;border-radius:3px;margin:10px 0;padding:10px}.network-item{cursor:pointer;border:1px solid #eee;border-radius:3px;margin:5px 0;padding:10px}.network-item:hover{background:#f9f9f9})FLEXIFI";
+// Generated from: web/css/classic.css (minified: 1051 bytes)
+const char css_classic[] PROGMEM = R"FLEXIFI(body{background:#f5f5f5;margin:0;padding:20px;font-family:Arial,sans-serif}.container{background:#fff;border-radius:5px;max-width:600px;margin:0 auto;padding:20px;box-shadow:0 2px 10px #0000001a}h1{color:#333;text-align:center}h2{color:#666;border-bottom:2px solid #eee;padding-bottom:10px}.panel{border:1px solid #ddd;border-radius:5px;margin-bottom:20px;padding:15px}button{color:#fff;cursor:pointer;background:#007cba;border:none;border-radius:3px;padding:10px 20px}button:hover{background:#005a8b}input,select,textarea{border:1px solid #ddd;border-radius:3px;margin:5px 0;padding:8px}.form-group{margin:1em 0}.form-group input:not([type=checkbox]),.form-group select,.form-group textarea{display:block}.form-group input[type=checkbox]{margin-left:8px}textarea{box-sizing:border-box;max-width:100%;font-family:inherit}.required{color:#dc2626}#status{background:#f0f0f0;border-radius:3px;margin:10px 0;padding:10px}.network-item{cursor:pointer;border:1px solid #eee;border-radius:3px;margin:5px 0;padding:10px}.network-item:hover{background:#f9f9f9})FLEXIFI";
 const size_t css_classic_len = sizeof(css_classic) - 1;
 
-// Generated from: web/css/minimal.css (minified: 292 bytes)
-const char css_minimal[] PROGMEM = R"FLEXIFI(body{margin:20px;font-family:Arial,sans-serif}button{margin:5px;padding:5px 10px}input,select,textarea{margin:2px;padding:5px}#status{background:#f0f0f0;margin:10px 0;padding:5px}.network-item{cursor:pointer;border:1px solid #ccc;margin:2px;padding:5px}.network-item:hover{background:#f5f5f5})FLEXIFI";
+// Generated from: web/css/minimal.css (minified: 401 bytes)
+const char css_minimal[] PROGMEM = R"FLEXIFI(body{margin:20px;font-family:Arial,sans-serif}button{margin:5px;padding:5px 10px}input,select,textarea{margin:2px;padding:5px}textarea{box-sizing:border-box;vertical-align:top;max-width:100%;font-family:inherit}.required{color:#dc2626}#status{background:#f0f0f0;margin:10px 0;padding:5px}.network-item{cursor:pointer;border:1px solid #ccc;margin:2px;padding:5px}.network-item:hover{background:#f5f5f5})FLEXIFI";
 const size_t css_minimal_len = sizeof(css_minimal) - 1;
 
-// Generated from: web/css/modern.css (minified: 4825 bytes)
-const char css_modern[] PROGMEM = R"FLEXIFI(*{box-sizing:border-box;margin:0;padding:0}body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;padding:10px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif}.container{background:#fff;border-radius:12px;max-width:600px;margin:0 auto;overflow:hidden;box-shadow:0 10px 30px #0003}.header{color:#fff;background:#4a5568;justify-content:space-between;align-items:center;padding:15px;display:flex}.header h1{margin-bottom:0;font-size:1.5em}.subtitle{opacity:.9}.status-panel,.wifi-panel,.connect-panel,.actions{padding:12px}.status-panel{padding:8px 12px}.status{border-radius:8px;padding:15px;font-weight:500}.status.ready{color:#065f46;background:#e6fffa}.status.scanning{color:#92400e;background:#fef3c7}.status.connecting{color:#1e40af;background:#dbeafe}.status.connected{color:#166534;background:#dcfce7}.status.failed,.status.error{color:#dc2626;background:#fee2e2}.status.throttled{color:#92400e;background:#fef3c7}.btn{cursor:pointer;border:none;border-radius:6px;padding:12px 24px;font-size:14px;font-weight:500;transition:all .2s}.btn-primary{color:#fff;background:#3b82f6}.btn-primary:hover{background:#2563eb}.btn-secondary{color:#fff;background:#6b7280}.btn-secondary:hover{background:#4b5563}.btn-danger{color:#fff;background:#ef4444}.btn-danger:hover{background:#dc2626}.form-group{align-items:center;gap:12px;margin-bottom:10px;display:flex}.form-group label{flex-shrink:0;min-width:120px;margin-bottom:0;font-weight:500}.form-group input,.form-group select,.form-group textarea{border:2px solid #e5e7eb;border-radius:6px;flex:1;padding:10px;font-size:16px}.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:#3b82f6;outline:none}.network-list{margin-top:15px}.network-item{cursor:pointer;border:1px solid #e5e7eb;border-radius:6px;justify-content:space-between;align-items:center;margin-bottom:8px;padding:12px;display:flex}.network-item:hover{background:#f9fafb}.network-name{font-weight:500}.network-info{color:#6b7280}.actions{text-align:center}.required{color:#dc2626}.manual-connect-toggle{text-align:center;margin-bottom:10px}.manual-form{padding-top:0}.manual-form h3{color:#374151;margin-bottom:8px;font-size:1em}.spinner{animation:1s linear infinite spin;display:inline-block}@keyframes spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.btn:disabled{opacity:.6;cursor:not-allowed}.network-item{padding:8px 12px}h2{margin-bottom:10px;font-size:1.2em}.networks-header{justify-content:space-between;align-items:center;margin-bottom:12px;display:flex}.networks-header h2{flex-grow:1;margin-bottom:0}.btn-compact{min-width:60px;padding:8px 16px;font-size:13px}.button-group{gap:8px;display:flex}.button-group .btn{margin:0}.signal-strength{vertical-align:middle;justify-content:flex-end;align-items:flex-end;width:auto;height:20px;margin:0;padding:2px;display:inline-flex}.signal-strength .bar{transform-origin:100% 100%;opacity:.3;background-color:#707070;border-radius:2px;width:4px;margin-left:2px;transition:all .3s cubic-bezier(.17,.67,.42,1.3);display:inline-block}.signal-strength .bar-1{height:20%}.signal-strength .bar-2{height:40%}.signal-strength .bar-3{height:60%}.signal-strength .bar-4{height:80%}.signal-strength .bar-5{height:100%}.signal-strength.strength-0 .bar{opacity:.2;background:#ef4444}.signal-strength.strength-1 .bar-1{opacity:1;background:#dc2626}.signal-strength.strength-1 .bar-2,.signal-strength.strength-1 .bar-3,.signal-strength.strength-1 .bar-4,.signal-strength.strength-1 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-2 .bar-1,.signal-strength.strength-2 .bar-2{opacity:1;background:#ea580c}.signal-strength.strength-2 .bar-3,.signal-strength.strength-2 .bar-4,.signal-strength.strength-2 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-3 .bar-1,.signal-strength.strength-3 .bar-2,.signal-strength.strength-3 .bar-3{opacity:1;background:#ca8a04}.signal-strength.strength-3 .bar-4,.signal-strength.strength-3 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-4 .bar-1,.signal-strength.strength-4 .bar-2,.signal-strength.strength-4 .bar-3,.signal-strength.strength-4 .bar-4{opacity:1;background:#65a30d}.signal-strength.strength-4 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-5 .bar-1,.signal-strength.strength-5 .bar-2,.signal-strength.strength-5 .bar-3,.signal-strength.strength-5 .bar-4,.signal-strength.strength-5 .bar-5{opacity:1;background:#16a34a}@keyframes signal-intro{0%{transform:scaleY(.3)}to{transform:scaleY(1)}}.signal-strength .bar{animation:.3s ease-out forwards signal-intro}.signal-strength .bar-1{animation-delay:50ms}.signal-strength .bar-2{animation-delay:.1s}.signal-strength .bar-3{animation-delay:.15s}.signal-strength .bar-4{animation-delay:.2s}.signal-strength .bar-5{animation-delay:.25s})FLEXIFI";
+// Generated from: web/css/modern.css (minified: 4937 bytes)
+const char css_modern[] PROGMEM = R"FLEXIFI(*{box-sizing:border-box;margin:0;padding:0}body{background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;padding:10px;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif}.container{background:#fff;border-radius:12px;max-width:600px;margin:0 auto;overflow:hidden;box-shadow:0 10px 30px #0003}.header{color:#fff;background:#4a5568;justify-content:space-between;align-items:center;padding:15px;display:flex}.header h1{margin-bottom:0;font-size:1.5em}.subtitle{opacity:.9}.status-panel,.wifi-panel,.connect-panel,.actions{padding:12px}.status-panel{padding:8px 12px}.status{border-radius:8px;padding:15px;font-weight:500}.status.ready{color:#065f46;background:#e6fffa}.status.scanning{color:#92400e;background:#fef3c7}.status.connecting{color:#1e40af;background:#dbeafe}.status.connected{color:#166534;background:#dcfce7}.status.failed,.status.error{color:#dc2626;background:#fee2e2}.status.throttled{color:#92400e;background:#fef3c7}.btn{cursor:pointer;border:none;border-radius:6px;padding:12px 24px;font-size:14px;font-weight:500;transition:all .2s}.btn-primary{color:#fff;background:#3b82f6}.btn-primary:hover{background:#2563eb}.btn-secondary{color:#fff;background:#6b7280}.btn-secondary:hover{background:#4b5563}.btn-danger{color:#fff;background:#ef4444}.btn-danger:hover{background:#dc2626}.form-group{align-items:center;gap:12px;margin-bottom:10px;display:flex}.form-group label{flex-shrink:0;min-width:120px;max-width:45%;margin-bottom:0;font-weight:500}.form-group input,.form-group select,.form-group textarea{border:2px solid #e5e7eb;border-radius:6px;flex:1;min-width:0;padding:10px;font-family:inherit;font-size:16px}.form-group input[type=checkbox]{flex:none;width:20px;height:20px}.form-group input:focus,.form-group select:focus,.form-group textarea:focus{border-color:#3b82f6;outline:none}.network-list{margin-top:15px}.network-item{cursor:pointer;border:1px solid #e5e7eb;border-radius:6px;justify-content:space-between;align-items:center;margin-bottom:8px;padding:12px;display:flex}.network-item:hover{background:#f9fafb}.network-name{font-weight:500}.network-info{color:#6b7280}.actions{text-align:center}.required{color:#dc2626}.manual-connect-toggle{text-align:center;margin-bottom:10px}.manual-form{padding-top:0}.manual-form h3{color:#374151;margin-bottom:8px;font-size:1em}.spinner{animation:1s linear infinite spin;display:inline-block}@keyframes spin{0%{transform:rotate(0)}to{transform:rotate(360deg)}}.btn:disabled{opacity:.6;cursor:not-allowed}.network-item{padding:8px 12px}h2{margin-bottom:10px;font-size:1.2em}.networks-header{justify-content:space-between;align-items:center;margin-bottom:12px;display:flex}.networks-header h2{flex-grow:1;margin-bottom:0}.btn-compact{min-width:60px;padding:8px 16px;font-size:13px}.button-group{gap:8px;display:flex}.button-group .btn{margin:0}.signal-strength{vertical-align:middle;justify-content:flex-end;align-items:flex-end;width:auto;height:20px;margin:0;padding:2px;display:inline-flex}.signal-strength .bar{transform-origin:100% 100%;opacity:.3;background-color:#707070;border-radius:2px;width:4px;margin-left:2px;transition:all .3s cubic-bezier(.17,.67,.42,1.3);display:inline-block}.signal-strength .bar-1{height:20%}.signal-strength .bar-2{height:40%}.signal-strength .bar-3{height:60%}.signal-strength .bar-4{height:80%}.signal-strength .bar-5{height:100%}.signal-strength.strength-0 .bar{opacity:.2;background:#ef4444}.signal-strength.strength-1 .bar-1{opacity:1;background:#dc2626}.signal-strength.strength-1 .bar-2,.signal-strength.strength-1 .bar-3,.signal-strength.strength-1 .bar-4,.signal-strength.strength-1 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-2 .bar-1,.signal-strength.strength-2 .bar-2{opacity:1;background:#ea580c}.signal-strength.strength-2 .bar-3,.signal-strength.strength-2 .bar-4,.signal-strength.strength-2 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-3 .bar-1,.signal-strength.strength-3 .bar-2,.signal-strength.strength-3 .bar-3{opacity:1;background:#ca8a04}.signal-strength.strength-3 .bar-4,.signal-strength.strength-3 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-4 .bar-1,.signal-strength.strength-4 .bar-2,.signal-strength.strength-4 .bar-3,.signal-strength.strength-4 .bar-4{opacity:1;background:#65a30d}.signal-strength.strength-4 .bar-5{opacity:.2;background:#707070}.signal-strength.strength-5 .bar-1,.signal-strength.strength-5 .bar-2,.signal-strength.strength-5 .bar-3,.signal-strength.strength-5 .bar-4,.signal-strength.strength-5 .bar-5{opacity:1;background:#16a34a}@keyframes signal-intro{0%{transform:scaleY(.3)}to{transform:scaleY(1)}}.signal-strength .bar{animation:.3s ease-out forwards signal-intro}.signal-strength .bar-1{animation-delay:50ms}.signal-strength .bar-2{animation-delay:.1s}.signal-strength .bar-3{animation-delay:.15s}.signal-strength .bar-4{animation-delay:.2s}.signal-strength .bar-5{animation-delay:.25s})FLEXIFI";
 const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: web/js/portal.js (minified: 20891 bytes)
+// Generated from: web/js/portal.js (minified: 22073 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -224,18 +224,35 @@ function showManualForm() {
     
     if (manualForm.style.display === 'none') {
         manualForm.style.display = 'block';
-        toggleBtn.textContent = 'Hide Manual Entry';
+        if (toggleBtn) toggleBtn.textContent = 'Hide Manual Entry';
         // Hide network list when manual entry is shown
         networksList.style.display = 'none';
     } else {
         manualForm.style.display = 'none';
-        toggleBtn.textContent = 'Enter Manually';
+        if (toggleBtn) toggleBtn.textContent = 'Enter Manually';
         // Show network list when manual entry is hidden
         networksList.style.display = 'block';
     }
 }
 
+function revealConnectForm() {
+    const manualForm = document.getElementById('manualConnectForm');
+    if (manualForm && manualForm.style.display === 'none') showManualForm();
+}
+
+// Only the modern template gives its form an id.
+function getConnectForm() {
+    return document.getElementById('connectForm') || document.getElementById('ssid').form;
+}
+
 function connectToWiFi() {
+    const form = getConnectForm();
+    if (form && !form.checkValidity()) {
+        revealConnectForm(); // The browser cannot point at a field that is hidden
+        form.reportValidity();
+        return;
+    }
+    
     const ssid = document.getElementById('ssid').value;
     const password = document.getElementById('password').value;
     
@@ -251,9 +268,14 @@ function connectToWiFi() {
     data.append('password', password);
     
     // Add custom parameters to form data
-    const form = document.getElementById('connectForm');
     if (form) {
         const formData = new FormData(form);
+        // Browsers leave out unchecked boxes, but the device keeps the value of a missing field
+        form.querySelectorAll('input[type="checkbox"]').forEach(box => {
+            if (box.name && !box.checked && !box.matches(':disabled') && !formData.has(box.name)) {
+                formData.append(box.name, '0');
+            }
+        });
         for (let [key, value] of formData.entries()) {
             if (key !== 'ssid' && key !== 'password') {
                 data.append(key, value);
@@ -310,7 +332,8 @@ function waitForConnection(ssid, deadline) {
         .catch(again); // The setup network moves to the new network's channel while connecting
 }
 
-// Resolves once the device has erased its saved networks, and rejects if it could not.
+// Resolves with the status once the device has erased its saved networks, and rejects if it could
+// not.
 function checkReset(result) {
     if (!result.success) throw new Error(result.message);
     return fetch('/status')
@@ -320,22 +343,37 @@ function checkReset(result) {
             if (status.reset_state === 'pending') {
                 return new Promise(resolve => setTimeout(resolve, 500)).then(() => checkReset(result));
             }
+            return status;
         });
+}
+
+// The form's own reset() goes back to the values from when the page was loaded, which may be older.
+function showParameters(form, values) {
+    form.querySelectorAll('input, select, textarea').forEach(field => {
+        if (!Object.prototype.hasOwnProperty.call(values, field.name)) return;
+        if (field.type === 'checkbox') {
+            field.checked = /^(1|true|yes)$/i.test(values[field.name]);
+        } else {
+            field.value = values[field.name];
+        }
+    });
 }
 
 function resetConfig() {
     if (confirm('Are you sure you want to reset the configuration?')) {
         fetch('/reset', {method: 'POST'})
             .then(response => wsPath ? null : response.json().then(checkReset))
-            .then(() => {
+            .then(status => {
                 updateStatus('ready', 'Configuration reset');
                 document.getElementById('ssid').value = '';
                 document.getElementById('password').value = '';
                 
-                // Reset custom parameters
-                const form = document.getElementById('connectForm');
+                // A reset keeps the custom parameters, so show their saved values again
+                const form = getConnectForm();
                 if (form) {
-                    form.reset();
+                    // A parameter named "reset" would hide the form's own method
+                    HTMLFormElement.prototype.reset.call(form);
+                    showParameters(form, (status && status.parameters) || {});
                 }
             })
             .catch(error => {
@@ -454,16 +492,7 @@ function selectNetwork(ssid) {
         ssidInput.value = ssid;
     }
     
-    // Show the manual connection form
-    const manualForm = document.getElementById('manualConnectForm');
-    const toggleBtn = document.getElementById('manualToggleBtn');
-    const networksList = document.getElementById('networks');
-    
-    if (manualForm && manualForm.style.display === 'none') {
-        manualForm.style.display = 'block';
-        if (toggleBtn) toggleBtn.textContent = 'Hide Manual Entry';
-        if (networksList) networksList.style.display = 'none';
-    }
+    revealConnectForm();
     
     // Focus the password input after a brief delay to ensure the form is visible
     setTimeout(() => {

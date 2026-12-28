@@ -79,12 +79,6 @@ private:
     // Helper methods
     void _copyOptions(const String* options, int count);
     void _clearOptions();
-    String _escapeHTML(const String& text) const;
-    String _getTypeString() const;
-    String _generateSelectHTML() const;
-    String _generateTextHTML() const;
-    String _generateCheckboxHTML() const;
-    String _generateTextareaHTML() const;
 };
 
 #endif // FLEXIFIPARAMETER_H

@@ -1,5 +1,6 @@
 #include "TemplateManager.h"
 #include "Flexifi.h"
+#include "flexifi/html.hpp"
 #include "generated/web_assets.h"
 #include <ArduinoJson.h>
 
@@ -98,12 +99,12 @@ String TemplateManager::replaceVariables(const String& html, const String& netwo
     // Replace status
     result.replace("{{STATUS}}", _generateStatusHTML(status));
 
-    // Replace custom parameters
-    result.replace("{{CUSTOM_PARAMETERS}}", customParameters);
-
     // Replace other common variables
     result.replace("{{VERSION}}", "1.0.0");
     result.replace("{{DEVICE_NAME}}", "Flexifi Device");
+
+    // Replace custom parameters last, because a value may contain "{{...}}" itself
+    result.replace("{{CUSTOM_PARAMETERS}}", customParameters);
 
     return result;
 }
@@ -183,6 +184,7 @@ String TemplateManager::_generateNetworkList(const String& networksJSON) const {
         int rssi = network["rssi"].as<int>();
         bool secure = network["secure"].as<bool>();
 
+        String escapedSSID = flexifi::html_escape(ssid.c_str()).c_str();
         String securityIcon = secure ? "🔒" : "🔓";
         String signalStrength = network["signal_strength"].as<String>();
 
@@ -202,8 +204,8 @@ String TemplateManager::_generateNetworkList(const String& networksJSON) const {
         }
 
         html += "<div class=\"network-item\" onclick=\"selectNetwork('" +
-                _escapeHTML(ssid) + "')\">";
-        html += "<span class=\"network-name\">" + _escapeHTML(ssid) + "</span>";
+                escapedSSID + "')\">";
+        html += "<span class=\"network-name\">" + escapedSSID + "</span>";
         html += "<span class=\"network-info\">" + securityIcon + " " + signalStrength + "</span>";
         html += "</div>";
     }
@@ -306,16 +308,6 @@ String TemplateManager::_getPortalJS() const {
         return String(jsData);
     }
     return "";
-}
-
-String TemplateManager::_escapeHTML(const String& text) const {
-    String escaped = text;
-    escaped.replace("&", "&amp;");
-    escaped.replace("<", "&lt;");
-    escaped.replace(">", "&gt;");
-    escaped.replace("\"", "&quot;");
-    escaped.replace("'", "&#39;");
-    return escaped;
 }
 
 String TemplateManager::_sanitizeTemplate(const String& html) const {

@@ -136,14 +136,23 @@ body {
     margin-bottom: 0;
     font-weight: 500;
     flex-shrink: 0; /* Prevent label from shrinking */
+    max-width: 45%; /* Long labels wrap instead of squeezing the field */
 }
 
 .form-group input, .form-group select, .form-group textarea {
     flex: 1; /* Take remaining space */
+    min-width: 0; /* Fit narrow phones */
     padding: 10px; /* Reduced padding for compactness */
     border: 2px solid #e5e7eb;
     border-radius: 6px;
+    font-family: inherit;
     font-size: 16px;
+}
+
+.form-group input[type="checkbox"] {
+    flex: none; /* Stay next to the label */
+    width: 20px;
+    height: 20px;
 }
 
 .form-group input:focus, .form-group select:focus, .form-group textarea:focus {

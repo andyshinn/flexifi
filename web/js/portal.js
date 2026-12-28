@@ -177,18 +177,35 @@ function showManualForm() {
     
     if (manualForm.style.display === 'none') {
         manualForm.style.display = 'block';
-        toggleBtn.textContent = 'Hide Manual Entry';
+        if (toggleBtn) toggleBtn.textContent = 'Hide Manual Entry';
         // Hide network list when manual entry is shown
         networksList.style.display = 'none';
     } else {
         manualForm.style.display = 'none';
-        toggleBtn.textContent = 'Enter Manually';
+        if (toggleBtn) toggleBtn.textContent = 'Enter Manually';
         // Show network list when manual entry is hidden
         networksList.style.display = 'block';
     }
 }
 
+function revealConnectForm() {
+    const manualForm = document.getElementById('manualConnectForm');
+    if (manualForm && manualForm.style.display === 'none') showManualForm();
+}
+
+// Only the modern template gives its form an id.
+function getConnectForm() {
+    return document.getElementById('connectForm') || document.getElementById('ssid').form;
+}
+
 function connectToWiFi() {
+    const form = getConnectForm();
+    if (form && !form.checkValidity()) {
+        revealConnectForm(); // The browser cannot point at a field that is hidden
+        form.reportValidity();
+        return;
+    }
+    
     const ssid = document.getElementById('ssid').value;
     const password = document.getElementById('password').value;
     
@@ -204,9 +221,14 @@ function connectToWiFi() {
     data.append('password', password);
     
     // Add custom parameters to form data
-    const form = document.getElementById('connectForm');
     if (form) {
         const formData = new FormData(form);
+        // Browsers leave out unchecked boxes, but the device keeps the value of a missing field
+        form.querySelectorAll('input[type="checkbox"]').forEach(box => {
+            if (box.name && !box.checked && !box.matches(':disabled') && !formData.has(box.name)) {
+                formData.append(box.name, '0');
+            }
+        });
         for (let [key, value] of formData.entries()) {
             if (key !== 'ssid' && key !== 'password') {
                 data.append(key, value);
@@ -263,7 +285,8 @@ function waitForConnection(ssid, deadline) {
         .catch(again); // The setup network moves to the new network's channel while connecting
 }
 
-// Resolves once the device has erased its saved networks, and rejects if it could not.
+// Resolves with the status once the device has erased its saved networks, and rejects if it could
+// not.
 function checkReset(result) {
     if (!result.success) throw new Error(result.message);
     return fetch('/status')
@@ -273,22 +296,37 @@ function checkReset(result) {
             if (status.reset_state === 'pending') {
                 return new Promise(resolve => setTimeout(resolve, 500)).then(() => checkReset(result));
             }
+            return status;
         });
+}
+
+// The form's own reset() goes back to the values from when the page was loaded, which may be older.
+function showParameters(form, values) {
+    form.querySelectorAll('input, select, textarea').forEach(field => {
+        if (!Object.prototype.hasOwnProperty.call(values, field.name)) return;
+        if (field.type === 'checkbox') {
+            field.checked = /^(1|true|yes)$/i.test(values[field.name]);
+        } else {
+            field.value = values[field.name];
+        }
+    });
 }
 
 function resetConfig() {
     if (confirm('Are you sure you want to reset the configuration?')) {
         fetch('/reset', {method: 'POST'})
             .then(response => wsPath ? null : response.json().then(checkReset))
-            .then(() => {
+            .then(status => {
                 updateStatus('ready', 'Configuration reset');
                 document.getElementById('ssid').value = '';
                 document.getElementById('password').value = '';
                 
-                // Reset custom parameters
-                const form = document.getElementById('connectForm');
+                // A reset keeps the custom parameters, so show their saved values again
+                const form = getConnectForm();
                 if (form) {
-                    form.reset();
+                    // A parameter named "reset" would hide the form's own method
+                    HTMLFormElement.prototype.reset.call(form);
+                    showParameters(form, (status && status.parameters) || {});
                 }
             })
             .catch(error => {
@@ -407,16 +445,7 @@ function selectNetwork(ssid) {
         ssidInput.value = ssid;
     }
     
-    // Show the manual connection form
-    const manualForm = document.getElementById('manualConnectForm');
-    const toggleBtn = document.getElementById('manualToggleBtn');
-    const networksList = document.getElementById('networks');
-    
-    if (manualForm && manualForm.style.display === 'none') {
-        manualForm.style.display = 'block';
-        if (toggleBtn) toggleBtn.textContent = 'Hide Manual Entry';
-        if (networksList) networksList.style.display = 'none';
-    }
+    revealConnectForm();
     
     // Focus the password input after a brief delay to ensure the form is visible
     setTimeout(() => {

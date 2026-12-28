@@ -1,5 +1,6 @@
 #include "PortalWebServer.h"
 #include "Flexifi.h"
+#include "FlexifiParameter.h"
 #include <ArduinoJson.h>
 
 PortalWebServer::PortalWebServer(AsyncWebServer* server, Flexifi* portal) :
@@ -242,31 +243,47 @@ void PortalWebServer::handleConnect(AsyncWebServerRequest* request) {
         password = request->getParam("password", true)->value();
     }
 
-    // Sanitize inputs
+    // The password may start or end with a space
     ssid = _sanitizeInput(ssid);
-    password = _sanitizeInput(password);
 
     if (ssid.isEmpty()) {
         _sendJSON(request, _createJSONResponse(false, "SSID cannot be empty"));
         return;
     }
 
-    // Process custom parameters - iterate through all request parameters
+    // Check every custom parameter before changing anything
+    std::vector<std::pair<String, String>> parameterValues;
     for (int i = 0; i < request->params(); i++) {
         const AsyncWebParameter* param = request->getParam(i);
-        if (param && param->isPost() && param->name() != "ssid" && param->name() != "password") {
-            // This is a custom parameter
-            String paramName = param->name();
-            String paramValue = _sanitizeInput(param->value());
-            _portal->setParameterValue(paramName, paramValue);
-            FLEXIFI_LOGD("Custom parameter %s = %s", paramName.c_str(), paramValue.c_str());
+        if (!param || !param->isPost() || param->name() == "ssid" || param->name() == "password") {
+            continue;
         }
+        const FlexifiParameter* parameter = _portal->getParameter(param->name());
+        if (!parameter) {
+            continue;
+        }
+        
+        String value = _isSingleLine(*parameter) ? _sanitizeInput(param->value()) : param->value();
+        // The page never shows a saved password, so an empty field means "unchanged"
+        if (parameter->getType() == ParameterType::PASSWORD && value.isEmpty() &&
+            !parameter->getValue().isEmpty()) {
+            continue;
+        }
+        
+        FlexifiParameter submitted(*parameter);
+        submitted.setValue(value);
+        String error = submitted.getValidationError();
+        if (!error.isEmpty()) {
+            _sendJSON(request, _createJSONResponse(false, error));
+            return;
+        }
+        parameterValues.push_back({param->name(), value});
     }
 
     FLEXIFI_LOGI("Connection request for SSID: %s", ssid.c_str());
 
     // Attempt connection
-    bool success = _portal->connectToWiFi(ssid, password);
+    bool success = _portal->connectToWiFi(ssid, password, parameterValues);
     
     if (success) {
         _sendJSON(request, _createJSONResponse(true, "Connection initiated"));
@@ -550,6 +567,24 @@ bool PortalWebServer::_validateConnectRequest(AsyncWebServerRequest* request) {
     }
     
     return true;
+}
+
+// Whether spaces around the value are a typing mistake, for example from a phone keyboard. In other
+// types, and in custom HTML, every character counts.
+bool PortalWebServer::_isSingleLine(const FlexifiParameter& parameter) {
+    if (!parameter.getCustomHTML().isEmpty()) {
+        return false;
+    }
+    
+    switch (parameter.getType()) {
+        case ParameterType::TEXT:
+        case ParameterType::NUMBER:
+        case ParameterType::EMAIL:
+        case ParameterType::URL:
+            return true;
+        default:
+            return false;
+    }
 }
 
 String PortalWebServer::_sanitizeInput(const String& input) {

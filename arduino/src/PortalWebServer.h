@@ -5,8 +5,9 @@
 #include <ESPAsyncWebServer.h>
 #include <AsyncWebSocket.h>
 
-// Forward declaration
+// Forward declarations
 class Flexifi;
+class FlexifiParameter;
 
 class PortalWebServer {
 public:
@@ -68,6 +69,7 @@ private:
     bool _validateRequest(AsyncWebServerRequest* request);
     bool _validateConnectRequest(AsyncWebServerRequest* request);
     String _sanitizeInput(const String& input);
+    static bool _isSingleLine(const FlexifiParameter& parameter);
 
     // CORS and security headers
     void _setCORSHeaders(AsyncWebServerResponse* response);
