@@ -123,6 +123,7 @@ private:
     // Profile management utilities
     String _encodeProfiles(const std::vector<WiFiProfile>& profiles) const;
     std::vector<WiFiProfile> _decodeProfiles(const String& encoded) const;
+    void _invalidateProfileCache();
     int _findProfileIndex(const std::vector<WiFiProfile>& profiles, const String& ssid) const;
     void _sortProfilesByPriority(std::vector<WiFiProfile>& profiles) const;
     bool _saveWiFiProfileDirect(const WiFiProfile& profile);

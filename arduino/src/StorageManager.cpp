@@ -370,7 +370,7 @@ bool StorageManager::saveWiFiProfile(const WiFiProfile& profile) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
         if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
             FLEXIFI_LOGD("WiFi profiles saved to LittleFS");
-            _cachedProfiles.clear(); // Invalidate cache
+            _invalidateProfileCache();
             return true;
         }
 #endif
@@ -381,7 +381,7 @@ bool StorageManager::saveWiFiProfile(const WiFiProfile& profile) {
     if (_nvsAvailable) {
         if (_saveNVS(PROFILES_KEY, encodedProfiles)) {
             FLEXIFI_LOGD("WiFi profiles saved to NVS");
-            _cachedProfiles.clear(); // Invalidate cache
+            _invalidateProfileCache();
             return true;
         }
     }
@@ -392,7 +392,7 @@ bool StorageManager::saveWiFiProfile(const WiFiProfile& profile) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
         if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
             FLEXIFI_LOGD("WiFi profiles saved to LittleFS (fallback)");
-            _cachedProfiles.clear(); // Invalidate cache
+            _invalidateProfileCache();
             return true;
         }
 #endif
@@ -420,6 +420,7 @@ bool StorageManager::updateWiFiProfile(const String& ssid, const WiFiProfile& pr
         if (_preferLittleFS && _littleFSAvailable) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
 #endif
@@ -428,6 +429,7 @@ bool StorageManager::updateWiFiProfile(const String& ssid, const WiFiProfile& pr
 #ifndef FLEXIFI_DISABLE_NVS
         if (_nvsAvailable) {
             if (_saveNVS(PROFILES_KEY, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
         }
@@ -436,6 +438,7 @@ bool StorageManager::updateWiFiProfile(const String& ssid, const WiFiProfile& pr
         if (!_preferLittleFS && _littleFSAvailable) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
+                _invalidateProfileCache();
                 return true;
             }
 #endif
@@ -466,7 +469,7 @@ bool StorageManager::deleteWiFiProfile(const String& ssid) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
                 FLEXIFI_LOGD("WiFi profile deleted from LittleFS");
-                _cachedProfiles.clear(); // Invalidate cache
+                _invalidateProfileCache();
                 return true;
             }
 #endif
@@ -476,7 +479,7 @@ bool StorageManager::deleteWiFiProfile(const String& ssid) {
         if (_nvsAvailable) {
             if (_saveNVS(PROFILES_KEY, encodedProfiles)) {
                 FLEXIFI_LOGD("WiFi profile deleted from NVS");
-                _cachedProfiles.clear(); // Invalidate cache
+                _invalidateProfileCache();
                 return true;
             }
         }
@@ -486,7 +489,7 @@ bool StorageManager::deleteWiFiProfile(const String& ssid) {
 #ifndef FLEXIFI_DISABLE_LITTLEFS
             if (_saveLittleFS(PROFILES_FILE, encodedProfiles)) {
                 FLEXIFI_LOGD("WiFi profile deleted from LittleFS (fallback)");
-                _cachedProfiles.clear(); // Invalidate cache
+                _invalidateProfileCache();
                 return true;
             }
 #endif
@@ -637,9 +640,7 @@ void StorageManager::clearAllWiFiProfiles() {
     }
 #endif
     
-    // Clear cache
-    _cachedProfiles.clear();
-    _cacheTime = 0;
+    _invalidateProfileCache();
 }
 
 std::vector<WiFiProfile> StorageManager::getProfilesByPriority() {
@@ -1017,6 +1018,13 @@ std::vector<WiFiProfile> StorageManager::_decodeProfiles(const String& encoded) 
     }
     
     return profiles;
+}
+
+// Clearing the list alone would leave a valid cache of no profiles, and the next save would drop the
+// ones in storage.
+void StorageManager::_invalidateProfileCache() {
+    _cachedProfiles.clear();
+    _cacheTime = 0;
 }
 
 int StorageManager::_findProfileIndex(const std::vector<WiFiProfile>& profiles, const String& ssid) const {

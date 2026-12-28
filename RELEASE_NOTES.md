@@ -37,6 +37,7 @@ ESP Component Registry.
 
 ### Arduino library
 
+- Fixed: a network saved within 5 seconds of another one could erase the networks saved before it
 - An unchecked checkbox is now sent as `0`, so a saved one can be cleared
 - Parameters now also work in the classic and minimal templates
 - The setup page checks required fields before it connects
