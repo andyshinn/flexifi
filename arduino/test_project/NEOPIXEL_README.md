@@ -12,10 +12,11 @@ This example demonstrates how to use an onboard RGB LED (NeoPixel) to provide vi
 
 ## Pin Configuration
 
-The example defaults to pin 48 (common on ESP32-S3 boards). If your board uses a different pin, update the `NEOPIXEL_PIN` constant in `main.cpp`:
+The example uses data pin 0 and power pin 2. If your board uses others, change them in `main.h`:
 
 ```cpp
-const int NEOPIXEL_PIN = 48;  // Change to your board's RGB LED pin
+const int NEOPIXEL_PIN = 0;        // Your board's RGB LED pin
+const int NEOPIXEL_POWER_PIN = 2;  // Pulled high; same as NEOPIXEL_PIN if there is none
 ```
 
 ## Status Indication

@@ -10,22 +10,34 @@ This file contains important project information and conventions for Claude Code
 - Example: `git tag 1.0.1` instead of `git tag v1.0.1`
 
 ### Release Process
-1. Update version in `library.json`
-2. Update `README.md` with any new features or changes
-3. Create a new section in `RELEASE_NOTES.md` for the changes in the new version
-4. Commit changes: `git add . && git commit -m "Release X.X.X"`
-5. Create and push tag: `git tag X.X.X && git push origin main --tags`
-6. Use `pio package pack` to create a new tar.gz file for the release
-7. Use `pio pkg publish --no-interactive --type library` to publish to PlatformIO Registry
-8. Use `gh release create X.X.X Flexifi-X.X.X.tar.gz --title "X.X.X" --notes "Release notes for this version only"` to create GitHub release
+One tag releases both versions. `.github/workflows/release.yml` tests it, publishes the Arduino library to
+the PlatformIO Registry and the component to the ESP Component Registry, and creates the GitHub release.
+Never publish by hand or from a branch.
+
+1. Set the version in every manifest: `python3 tools/check_release.py --set X.X.X`
+2. Add a section `## X.X.X - YYYY-MM-DD` to `RELEASE_NOTES.md`, breaking changes first. It becomes the text
+   of the GitHub release. A pre-release such as `2.0.0-rc.1` may use the section of `2.0.0`.
+3. Update the READMEs if needed, then `python3 tools/check_release.py` and `python3 tools/check_docs.py`
+4. Merge to `main` through a pull request, and wait for CI
+5. Tag the commit on `main` and push only the tag: `git tag X.X.X && git push origin X.X.X`
+6. Approve the `release` environment if it asks for a review
+7. If a job fails, fix the cause and choose "Re-run failed jobs": what is already published is skipped.
+   A published version can never be replaced. If the code must change, release a new version.
 
 ## Build and Development
 
 ### Asset Management
-- Web assets (HTML/CSS/JS) are embedded at build time via `tools/embed_assets.py`
+- Web assets (HTML/CSS/JS) are embedded in the Arduino library with `tools/embed_assets.py`, by hand; the ESP-IDF component embeds `web/` itself
 - Source files are in `web/` directory
 - Generated embedded assets are in `arduino/src/generated/`
-- To regenerate assets: `python3 tools/embed_assets.py`
+- To regenerate assets: `uv run --no-project --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py`
+- CI fails if the generated files are stale
+
+### Packages
+- `library.json` (`export`) and `idf_component.yml` (`files`) decide what is published; `tools/check_package.py` checks it
+- Arduino: `pio pkg pack`, then `tools/build_arduino_examples.sh <archive>` builds the examples from it
+- ESP-IDF: `compote component pack --name flexifi`, then `tools/build_idf_examples.sh esp32 <new folder> <archive>`
+- `idf/local/flexifi` lets the ESP-IDF examples use a checkout of any name, because ESP-IDF names a component after its folder
 
 ### Test Project Structure
 - `arduino/test_project/` contains local development environment
@@ -62,7 +74,7 @@ This file contains important project information and conventions for Claude Code
 ### Network Management
 - WiFi profiles saved with `autoConnect = true` for automatic reconnection
 - **Direct-connect auto-connect**: Attempts connection to saved profiles without scanning first
-- Scan throttling: 30-second minimum between scans
+- Scan throttling: `FLEXIFI_SCAN_THROTTLE_TIME` between scans
 - WebSocket + HTTP fallback for real-time updates
 - Auto-connect retry delay bypassed for first connection attempt
 - Scanning only triggered after all direct connections fail
@@ -121,27 +133,29 @@ This file contains important project information and conventions for Claude Code
 
 ### Required Dependencies
 - PlatformIO for ESP32 development
-- Python 3 with `minify-html` package for asset optimization
-- GitHub CLI (`gh`) for release management
+- `uv` for Python tools (`minify-html`, PlatformIO), with the versions in `requirements.txt`
+- ESP-IDF 6.1.1 for the component
 
 ### Key Files
 - `library.json` - PlatformIO library configuration
+- `idf_component.yml` - ESP-IDF component configuration
 - `RELEASE_NOTES.md` - Version changelog
-- `tools/prepare_release.py` - Release preparation script
+- `tools/check_release.py` - Version check and bump
+- `.github/workflows/` - CI and release
 - `tools/embed_assets.py` - Asset embedding tool
 
 ## Architecture Notes
 
-### Component Structure
+### Component Structure (Arduino)
 - `Flexifi` - Main manager class
 - `PortalWebServer` - Web server and WebSocket handling
 - `StorageManager` - Dual storage (LittleFS + NVS)
 - `TemplateManager` - Template system with variable injection
 - `FlexifiParameter` - Custom parameter system
 
-### Storage Strategy
+### Storage Strategy (Arduino)
 - LittleFS for file-based storage with automatic fallback to NVS
 - WiFi credentials stored as profiles with priority system
 - Custom parameters persisted separately from WiFi settings
 
-Last updated: 2025-07-07
+Last updated: 2026-12-27

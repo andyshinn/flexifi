@@ -1,5 +1,44 @@
 # Flexifi Release Notes
 
+## 2.0.0 - 2026-12-27
+
+Flexifi is now two versions with the same pages: the Arduino library, and a new component for plain
+ESP-IDF. Both have the same release number. The library is in the PlatformIO Registry, the component in the
+ESP Component Registry.
+
+### Breaking changes
+
+- **The Arduino IDE is no longer supported.** Use PlatformIO.
+- **New repository layout**: the Arduino library is in `arduino/`, the ESP-IDF component in `idf/`, code for
+  both in `common/flexifi/`. With `lib_deps = andyshinn/Flexifi@^2.0.0`, `#include <Flexifi.h>` still works;
+  a build that names paths such as `src/` or `examples/` must change them.
+- **Arduino: submitted parameters are validated** by type, length and required fields. An invalid value is
+  refused with a message on the page, and nothing is connected or saved.
+- **Arduino: a password field no longer contains the saved value.** Left empty, it keeps that value, so an
+  empty field can no longer clear it.
+- **Arduino: generated portal passwords avoid characters that look alike**, such as `0` and `O`. They still
+  have 8 letters and digits.
+
+### New: ESP-IDF component
+
+- For ESP-IDF 6.1 or later, on ESP32 and ESP32-S3, without the Arduino core. Only ESP32 is tested on
+  hardware.
+- Saves up to 10 networks, reconnects by itself, and opens the portal when none of them works
+- Uses your `esp_http_server`
+- Your own settings on the setup page (`Options::parameters`)
+- Your own page, plain or gzip (`Options::page`), and an option to leave the built-in pages out
+  (`CONFIG_FLEXIFI_BUILTIN_PAGES`)
+- [Documentation](https://github.com/andyshinn/flexifi/blob/main/idf/README.md) and
+  [HTTP interface](https://github.com/andyshinn/flexifi/blob/main/API.md)
+
+### Arduino library
+
+- Documentation moved to
+  [arduino/README.md](https://github.com/andyshinn/flexifi/blob/main/arduino/README.md) and corrected: call
+  `init()` first, and set options as build flags, because a `#define` in the sketch does not reach the library
+
+---
+
 ## v1.0.2 - 2025-07-08
 
 ### 🔒 New Security Feature
@@ -149,6 +188,6 @@ lib_deps =
 
 - [GitHub Repository](https://github.com/andyshinn/flexifi)
 - [Documentation](README.md)
-- [Examples](examples/)
+- [Examples](arduino/examples/)
 
 Generated on: 2025-07-06 13:47:16

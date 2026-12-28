@@ -31,7 +31,7 @@ Organized into clear sections:
 #### 1. **Object Definitions**
 ```cpp
 AsyncWebServer server(80);
-Flexifi portal(&server);
+Flexifi portal(&server, true);  // generates the portal password
 Adafruit_NeoPixel pixel(NEOPIXEL_COUNT, NEOPIXEL_PIN, NEO_GRB + NEO_KHZ800);
 ```
 
