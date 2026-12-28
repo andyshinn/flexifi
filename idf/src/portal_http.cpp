@@ -26,7 +26,6 @@ namespace flexifi {
 namespace {
 
 const char* TAG = "flexifi";
-constexpr size_t kMaxConnectBody = 512;
 constexpr int64_t kBodyTimeoutUs = 2000000;
 
 struct Theme {
@@ -77,7 +76,13 @@ bool send_placeholder(httpd_req_t* req, std::string_view name, const Theme& them
     if (name == "JS_PORTAL") {
         return send_part(req, "window.flexifiWsPath = '';\n") && send_part(req, VIEW(portal_js));
     }
-    return true;  // NETWORKS is filled in by the script; CUSTOM_PARAMETERS is not supported
+    if (name == "CUSTOM_PARAMETERS") {
+        for (const Parameter& p : core_of(req).options().parameters) {
+            if (!send_part(req, render_parameter(p, core_of(req).parameter(p.id))))
+                return false;
+        }
+    }
+    return true;  // NETWORKS is filled in by the script
 }
 
 // Streams the template from flash and fills in the {{PLACEHOLDERS}} on the way.
@@ -134,7 +139,20 @@ esp_err_t get_status(httpd_req_t* req) {
     json += status.connect_state;
     json += "\",\"reset_state\":\"";
     json += status.reset_state;
-    json += "\"}";
+    json += '"';
+    const std::vector<Parameter>& parameters = core_of(req).options().parameters;
+    if (!parameters.empty()) {
+        json += ",\"parameters\":{";
+        const char* separator = "";
+        for (const Parameter& p : parameters) {
+            if (p.type == FieldType::Password)
+                continue;
+            json += separator + json_string(p.id) + ":" + json_string(core_of(req).parameter(p.id));
+            separator = ",";
+        }
+        json += '}';
+    }
+    json += '}';
     return send_json(req, json);
 }
 
@@ -206,15 +224,23 @@ bool read_body(httpd_req_t* req, std::string& body) {
 }
 
 esp_err_t post_connect(httpd_req_t* req) {
-    std::string body(body_length(req), '\0');
+    const size_t length = body_length(req);
+    if (length > max_connect_body(core_of(req).options().parameters))
+        return ESP_FAIL;
+    std::string body(length, '\0');
     if (!read_body(req, body))
         return ESP_FAIL;
 
     std::string ssid, password;
-    if (!form_field(body, "ssid", ssid) || !form_field(body, "password", password)) {
+    if (form_field(body, "ssid", ssid) != FormField::Found ||
+        form_field(body, "password", password) != FormField::Found) {
         return send_result(req, false, "Invalid request");
     }
-    switch (core_of(req).connect(ssid, password)) {
+    ParameterValues parameters;
+    const std::string error = core_of(req).read_parameters(body, parameters);
+    if (!error.empty())
+        return send_result(req, false, error);
+    switch (core_of(req).connect(ssid, password, std::move(parameters))) {
         case ESP_OK:
             return send_result(req, true, "Connection initiated");
         case ESP_ERR_INVALID_ARG:
@@ -298,7 +324,7 @@ constexpr Route kRoutes[] = {
     {"/scan", HTTP_GET, portal_route<get_scan>},
     {"/status", HTTP_GET, portal_route<get_status>},
     {"/networks.json", HTTP_GET, portal_route<get_networks>},
-    {"/connect", HTTP_POST, portal_route<post_connect, kMaxConnectBody>},
+    {"/connect", HTTP_POST, portal_route<post_connect, kMaxBody>},
     {"/reset", HTTP_POST, portal_route<post_reset>},
 };
 

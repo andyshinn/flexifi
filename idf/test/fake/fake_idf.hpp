@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <map>
+#include <string>
 #include <vector>
 
 namespace fake {
@@ -250,22 +252,44 @@ inline esp_err_t httpd_queue_work(httpd_handle_t, void (*work)(void*), void* arg
     return ESP_OK;
 }
 
-// NVS, always empty
+// NVS, which outlives the object under test like a restart. Every namespace is one flat list.
+namespace fake {
+inline std::map<std::string, std::string> nvs;
+inline bool nvs_fails = false;  // writing
+}  // namespace fake
 using nvs_handle_t = int;
 enum { NVS_READONLY, NVS_READWRITE };
-inline constexpr esp_err_t ESP_ERR_NVS_NOT_FOUND = 0x1102;
+inline constexpr esp_err_t ESP_ERR_NVS_NOT_FOUND = 0x1102, ESP_ERR_NVS_KEY_TOO_LONG = 0x1109,
+                           ESP_ERR_NVS_INVALID_LENGTH = 0x110C;
 inline esp_err_t nvs_open(const char*, int, nvs_handle_t* handle) {
     *handle = 1;
     return ESP_OK;
 }
-inline esp_err_t nvs_get_blob(nvs_handle_t, const char*, void*, size_t*) {
-    return ESP_ERR_NVS_NOT_FOUND;
-}
-inline esp_err_t nvs_set_blob(nvs_handle_t, const char*, const void*, size_t) {
+inline esp_err_t nvs_get_blob(nvs_handle_t, const char* key, void* out, size_t* size) {
+    const auto entry = fake::nvs.find(key);
+    if (entry == fake::nvs.end())
+        return ESP_ERR_NVS_NOT_FOUND;
+    const size_t room = *size;
+    *size = entry->second.size();
+    if (!out)
+        return ESP_OK;
+    if (room < *size)
+        return ESP_ERR_NVS_INVALID_LENGTH;
+    memcpy(out, entry->second.data(), *size);
     return ESP_OK;
 }
-inline esp_err_t nvs_erase_key(nvs_handle_t, const char*) {
+inline esp_err_t nvs_set_blob(nvs_handle_t, const char* key, const void* data, size_t size) {
+    if (strlen(key) > 15)
+        return ESP_ERR_NVS_KEY_TOO_LONG;
+    if (fake::nvs_fails)
+        return ESP_FAIL;
+    fake::nvs[key].assign(static_cast<const char*>(data), size);
     return ESP_OK;
+}
+inline esp_err_t nvs_erase_key(nvs_handle_t, const char* key) {
+    if (fake::nvs_fails)
+        return ESP_FAIL;
+    return fake::nvs.erase(key) ? ESP_OK : ESP_ERR_NVS_NOT_FOUND;
 }
 inline esp_err_t nvs_commit(nvs_handle_t) {
     return ESP_OK;

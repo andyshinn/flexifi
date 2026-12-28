@@ -54,7 +54,21 @@ esp_err_t Core::begin(Options options, Callbacks callbacks) {
                         ESP_ERR_INVALID_ARG,
                         TAG,
                         "invalid options");
-    options_ = std::move(options);
+    if (!valid_parameters(options.parameters))
+        return ESP_ERR_INVALID_ARG;
+    for (Parameter& p : options.parameters) {
+        if (p.type == FieldType::Checkbox) {  // the default may also be "true", "yes" or empty
+            Parameter must_be_checked = p;
+            must_be_checked.required = true;
+            p.default_value = parameter_error(must_be_checked, p.default_value).empty() ? "1" : "0";
+        }
+    }
+    ParameterValues parameters = load_parameters(options.parameters);
+    {
+        std::lock_guard lock(mutex_);  // parameter() may already be called
+        options_ = std::move(options);
+        parameters_ = std::move(parameters);
+    }
     callbacks_ = std::move(callbacks);
     saved_ = load_networks();
 
@@ -186,7 +200,9 @@ void Core::on_event(void* arg, esp_event_base_t base, int32_t id, void* data) {
     static_cast<Core*>(arg)->post(message, true);
 }
 
-esp_err_t Core::connect(const std::string& ssid, const std::string& password) {
+esp_err_t Core::connect(const std::string& ssid,
+                        const std::string& password,
+                        ParameterValues parameters) {
     if (!valid_credentials(ssid, password))
         return ESP_ERR_INVALID_ARG;
     Message message{.event = Event::Connect};
@@ -195,8 +211,10 @@ esp_err_t Core::connect(const std::string& ssid, const std::string& password) {
     std::lock_guard lock(mutex_);
     message.value = connects_.latest + 1;
     const esp_err_t err = post(message);
-    if (err == ESP_OK)
+    if (err == ESP_OK) {
         connects_.latest++;
+        submitted_ = std::move(parameters);
+    }
     return err;
 }
 
@@ -220,6 +238,41 @@ esp_err_t Core::forget_all() {
     if (err == ESP_OK)
         resets_.latest++;
     return err;
+}
+
+std::string Core::parameter(const std::string& id) const {
+    std::lock_guard lock(mutex_);
+    for (size_t i = 0; i < options_.parameters.size(); i++) {
+        if (options_.parameters[i].id == id)
+            return parameters_[i].value_or(options_.parameters[i].default_value);
+    }
+    return {};
+}
+
+std::string Core::read_parameters(std::string_view body, ParameterValues& values) const {
+    const char* invalid = "Invalid request";
+    values.assign(options_.parameters.size(), std::nullopt);
+    for (size_t i = 0; i < values.size(); i++) {
+        const Parameter& p = options_.parameters[i];
+        std::string value;
+        const FormField field = form_field(body, p.id, value);
+        if (field == FormField::Missing)
+            continue;
+        if (field == FormField::Malformed)
+            return invalid;
+        // An empty password is only an error if there is none to keep.
+        const bool keep = keeps_saved_value(p, value);
+        if (keep && !parameter(p.id).empty())
+            continue;
+        if (!well_formed(p, value))
+            return invalid;
+        const std::string error = parameter_error(p, value);
+        if (!error.empty())
+            return error;
+        if (!keep)
+            values[i] = std::move(value);
+    }
+    return {};
 }
 
 bool Core::portal_active() const {
@@ -396,11 +449,19 @@ void Core::handle(const Message& message) {
             break;
 
         case Event::Connect: {
-            const Attempt previous = attempt_;
+            const Attempt previous = std::move(attempt_);
             const bool interrupted = link_ == Link::Stopping || link_ == Link::Connecting;
             if (link_ == Link::Connected)
                 link_down();
-            begin_attempt({{message.ssid, message.password}, message.value});
+            Attempt attempt{{message.ssid, message.password}, message.value};
+            {
+                // Otherwise they belong to a newer call, which is already in the queue and will
+                // replace this one.
+                std::lock_guard lock(mutex_);
+                if (message.value == connects_.latest)
+                    attempt.parameters = std::move(submitted_);
+            }
+            begin_attempt(std::move(attempt));
             // Every connect() gets a result, also one that a newer call replaced.
             if (interrupted && previous.request != 0 && callbacks_.connect_failed) {
                 callbacks_.connect_failed(previous.network.ssid);
@@ -422,6 +483,9 @@ void Core::handle(const Message& message) {
         }
         case Event::ForgetAll:
             forget_saved(nullptr, message.value);
+            break;
+        case Event::ForgetParameters:
+            forget_saved_parameters();
             break;
 
         case Event::Scan:
@@ -562,6 +626,7 @@ void Core::connect_now() {
 
 void Core::attempt_failed() {
     attempt_deadline_ = 0;
+    attempt_.parameters.clear();
     link_ = Link::Idle;
     set_state(WifiState::Disconnected);
     release_radio();
@@ -593,6 +658,11 @@ void Core::link_up(uint32_t ip) {
     rounds_before_portal_ = 0;
     backoff_ms_ = kMinBackoffMs;
 
+    // Before the network: with that saved, the setup page may never open again. Forgetting the
+    // network in the meantime cancels the whole submission.
+    if (attempt_.save)
+        save_parameters(std::move(attempt_.parameters));
+    attempt_.parameters.clear();
     if (attempt_.request != 0 && attempt_.save) {
         std::vector<Network> networks;
         {
@@ -659,6 +729,32 @@ void Core::forget_saved(const std::string* ssid, uint32_t request) {
     }
     if (request != 0)
         finish_request(resets_, request, ok);
+}
+
+void Core::save_parameters(ParameterValues submitted) {
+    if (submitted.empty())
+        return;
+    ParameterValues values;
+    {
+        std::lock_guard lock(mutex_);
+        for (size_t i = 0; i < submitted.size(); i++) {
+            if (submitted[i])
+                parameters_[i] = std::move(submitted[i]);
+        }
+        values = parameters_;
+    }
+    if (store_parameters(options_.parameters, values) != ESP_OK)
+        ESP_LOGE(TAG, "new parameter values are lost at the next restart");
+}
+
+void Core::forget_saved_parameters() {
+    attempt_.parameters.clear();
+    // On failure keep the values, as they are still in flash.
+    const ParameterValues none(options_.parameters.size());
+    if (store_parameters(options_.parameters, none) == ESP_OK) {
+        std::lock_guard lock(mutex_);
+        parameters_ = none;
+    }
 }
 
 // ---------------------------------------------------------------- portal

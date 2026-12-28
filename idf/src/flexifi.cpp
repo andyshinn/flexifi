@@ -49,5 +49,11 @@ esp_err_t Flexifi::forget(const std::string& ssid) {
 esp_err_t Flexifi::forget_all() {
     return impl_->forget_all();
 }
+std::string Flexifi::parameter(const std::string& id) const {
+    return impl_->parameter(id);
+}
+esp_err_t Flexifi::forget_parameters() {
+    return impl_->forget_parameters();
+}
 
 }  // namespace flexifi

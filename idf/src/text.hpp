@@ -13,8 +13,9 @@ bool valid_utf8(std::string_view text);
 // For logs: replaces control characters, which could imitate other traffic on a serial port.
 std::string printable(std::string_view text);
 
-// Reads one field of an application/x-www-form-urlencoded body. False if it is missing or
-// malformed.
-bool form_field(std::string_view body, std::string_view name, std::string& value);
+enum class FormField { Found, Missing, Malformed };
+
+// Reads one field of an application/x-www-form-urlencoded body. Sets `value` only if found.
+FormField form_field(std::string_view body, std::string_view name, std::string& value);
 
 }  // namespace flexifi
