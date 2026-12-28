@@ -16,12 +16,12 @@ namespace FlexifiAssets {
 
     // HTML Templates
 
-// Generated from: web/templates/classic.html (minified: 740 bytes)
-const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Status</h2><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><h2>Connect</h2><form onsubmit="connectToWiFi(); return false;"><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/classic.html (minified: 750 bytes)
+const char template_classic[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_CLASSIC}}</style><body><div class=container><h1>{{TITLE}}</h1><div class=panel><h2>Status</h2><div id=status>{{STATUS}}</div></div><div class=panel><h2>WiFi Networks</h2><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div></div><div class=panel><h2>Connect</h2><form onsubmit="event.preventDefault(); connectToWiFi();"><p><label>SSID:</label><br> <input id=ssid required><p><label>Password:</label><br> <input id=password type=password></p> {{CUSTOM_PARAMETERS}} <p><button>Connect</button></form></div><div class=panel><button onclick=resetConfig()>Reset</button></div></div><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_classic_len = sizeof(template_classic) - 1;
 
-// Generated from: web/templates/minimal.html (minified: 526 bytes)
-const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><form onsubmit="connectToWiFi(); return false;">SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
+// Generated from: web/templates/minimal.html (minified: 536 bytes)
+const char template_minimal[] PROGMEM = R"FLEXIFI(<!doctype html><title>{{TITLE}}</title><meta content="width=device-width,initial-scale=1" name=viewport><style>{{CSS_MINIMAL}}</style><body><h1>{{TITLE}}</h1><div id=status>{{STATUS}}</div><button onclick=scanNetworks()>Scan</button><div id=networks>{{NETWORKS}}</div><form onsubmit="event.preventDefault(); connectToWiFi();">SSID: <input id=ssid required><br> Password: <input id=password type=password><br> {{CUSTOM_PARAMETERS}} <button>Connect</button></form><button onclick=resetConfig()>Reset</button><script>{{JS_PORTAL}}</script>)FLEXIFI";
 const size_t template_minimal_len = sizeof(template_minimal) - 1;
 
 // Generated from: web/templates/modern.html (minified: 1338 bytes)
@@ -44,7 +44,7 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: web/js/portal.js (minified: 22073 bytes)
+// Generated from: web/js/portal.js (minified: 22215 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -245,11 +245,16 @@ function getConnectForm() {
     return document.getElementById('connectForm') || document.getElementById('ssid').form;
 }
 
+// A parameter may have the name of a form method, and then form.name is that field.
+function callForm(form, method, ...args) {
+    return HTMLFormElement.prototype[method].apply(form, args);
+}
+
 function connectToWiFi() {
     const form = getConnectForm();
-    if (form && !form.checkValidity()) {
+    if (form && !callForm(form, 'checkValidity')) {
         revealConnectForm(); // The browser cannot point at a field that is hidden
-        form.reportValidity();
+        callForm(form, 'reportValidity');
         return;
     }
     
@@ -271,7 +276,7 @@ function connectToWiFi() {
     if (form) {
         const formData = new FormData(form);
         // Browsers leave out unchecked boxes, but the device keeps the value of a missing field
-        form.querySelectorAll('input[type="checkbox"]').forEach(box => {
+        callForm(form, 'querySelectorAll', 'input[type="checkbox"]').forEach(box => {
             if (box.name && !box.checked && !box.matches(':disabled') && !formData.has(box.name)) {
                 formData.append(box.name, '0');
             }
@@ -349,7 +354,7 @@ function checkReset(result) {
 
 // The form's own reset() goes back to the values from when the page was loaded, which may be older.
 function showParameters(form, values) {
-    form.querySelectorAll('input, select, textarea').forEach(field => {
+    callForm(form, 'querySelectorAll', 'input, select, textarea').forEach(field => {
         if (!Object.prototype.hasOwnProperty.call(values, field.name)) return;
         if (field.type === 'checkbox') {
             field.checked = /^(1|true|yes)$/i.test(values[field.name]);
@@ -371,8 +376,7 @@ function resetConfig() {
                 // A reset keeps the custom parameters, so show their saved values again
                 const form = getConnectForm();
                 if (form) {
-                    // A parameter named "reset" would hide the form's own method
-                    HTMLFormElement.prototype.reset.call(form);
+                    callForm(form, 'reset');
                     showParameters(form, (status && status.parameters) || {});
                 }
             })

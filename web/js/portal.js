@@ -198,11 +198,16 @@ function getConnectForm() {
     return document.getElementById('connectForm') || document.getElementById('ssid').form;
 }
 
+// A parameter may have the name of a form method, and then form.name is that field.
+function callForm(form, method, ...args) {
+    return HTMLFormElement.prototype[method].apply(form, args);
+}
+
 function connectToWiFi() {
     const form = getConnectForm();
-    if (form && !form.checkValidity()) {
+    if (form && !callForm(form, 'checkValidity')) {
         revealConnectForm(); // The browser cannot point at a field that is hidden
-        form.reportValidity();
+        callForm(form, 'reportValidity');
         return;
     }
     
@@ -224,7 +229,7 @@ function connectToWiFi() {
     if (form) {
         const formData = new FormData(form);
         // Browsers leave out unchecked boxes, but the device keeps the value of a missing field
-        form.querySelectorAll('input[type="checkbox"]').forEach(box => {
+        callForm(form, 'querySelectorAll', 'input[type="checkbox"]').forEach(box => {
             if (box.name && !box.checked && !box.matches(':disabled') && !formData.has(box.name)) {
                 formData.append(box.name, '0');
             }
@@ -302,7 +307,7 @@ function checkReset(result) {
 
 // The form's own reset() goes back to the values from when the page was loaded, which may be older.
 function showParameters(form, values) {
-    form.querySelectorAll('input, select, textarea').forEach(field => {
+    callForm(form, 'querySelectorAll', 'input, select, textarea').forEach(field => {
         if (!Object.prototype.hasOwnProperty.call(values, field.name)) return;
         if (field.type === 'checkbox') {
             field.checked = /^(1|true|yes)$/i.test(values[field.name]);
@@ -324,8 +329,7 @@ function resetConfig() {
                 // A reset keeps the custom parameters, so show their saved values again
                 const form = getConnectForm();
                 if (form) {
-                    // A parameter named "reset" would hide the form's own method
-                    HTMLFormElement.prototype.reset.call(form);
+                    callForm(form, 'reset');
                     showParameters(form, (status && status.parameters) || {});
                 }
             })

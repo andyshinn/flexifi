@@ -682,14 +682,14 @@ bool Flexifi::connectToWiFi(const String& ssid, const String& password) {
     return true;
 }
 
-bool Flexifi::connectToWiFi(const String& ssid, const String& password,
-                            const std::vector<std::pair<String, String>>& parameterValues) {
+bool Flexifi::_connectWithParameters(const String& ssid, const String& password,
+                                     const std::vector<std::pair<String, String>>& values) {
     if (_wifiState == WiFiState::CONNECTING) {
         FLEXIFI_LOGW("Already connecting to network");
         return false; // The pending values belong to that attempt
     }
     
-    _pendingParameterValues = parameterValues;
+    _pendingParameterValues = values;
     if (!connectToWiFi(ssid, password)) {
         _pendingParameterValues.clear();
         return false;
@@ -918,12 +918,15 @@ void Flexifi::_handleWiFiEvents() {
         
         if (status == WL_CONNECTED) {
             FLEXIFI_LOGI("WiFi connected successfully");
-            _onWiFiStateChange(WiFiState::CONNECTED);
             
-            for (const auto& value : _pendingParameterValues) {
+            // Take the values before leaving CONNECTING: from then on, the web server's task may
+            // start another attempt with its own values
+            std::vector<std::pair<String, String>> values;
+            values.swap(_pendingParameterValues);
+            for (const auto& value : values) {
                 setParameterValue(value.first, value.second);
             }
-            _pendingParameterValues.clear();
+            _onWiFiStateChange(WiFiState::CONNECTED);
             
             // Save configuration
             saveConfig();

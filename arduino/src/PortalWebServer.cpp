@@ -283,7 +283,7 @@ void PortalWebServer::handleConnect(AsyncWebServerRequest* request) {
     FLEXIFI_LOGI("Connection request for SSID: %s", ssid.c_str());
 
     // Attempt connection
-    bool success = _portal->connectToWiFi(ssid, password, parameterValues);
+    bool success = _portal->_connectWithParameters(ssid, password, parameterValues);
     
     if (success) {
         _sendJSON(request, _createJSONResponse(true, "Connection initiated"));

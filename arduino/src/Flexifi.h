@@ -154,9 +154,6 @@ public:
     String getNetworksJSON() const;
     unsigned long getScanTimeRemaining() const; // Returns ms until next scan allowed
     bool connectToWiFi(const String& ssid, const String& password);
-    // Sets and saves the parameter values (ID, value) only once the connection works
-    bool connectToWiFi(const String& ssid, const String& password,
-                       const std::vector<std::pair<String, String>>& parameterValues);
     WiFiState getWiFiState() const;
     String getConnectedSSID() const;
     void setMinSignalQuality(int quality);
@@ -179,6 +176,8 @@ public:
     String getPortalHTML() const;
 
 private:
+    friend class PortalWebServer;
+    
     AsyncWebServer* _server;
     PortalWebServer* _portalServer;
     StorageManager* _storage;
@@ -261,6 +260,9 @@ private:
     void _clearParameters();
     int _findParameterIndex(const String& id) const;
     bool _addParameterToArray(FlexifiParameter* parameter);
+    // Sets and saves the values (ID, value) only once the connection works
+    bool _connectWithParameters(const String& ssid, const String& password,
+                                const std::vector<std::pair<String, String>>& values);
     void _saveParameterValues();
     void _loadParameterValues();
     void _loadParameterValue(FlexifiParameter* parameter);
