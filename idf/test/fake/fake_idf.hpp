@@ -2,8 +2,10 @@
 // itself: the test owns the clock, handles the queue, and posts the Wi-Fi events.
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <vector>
@@ -13,6 +15,35 @@ inline int64_t now_ms = 1000;
 inline int portal_clients = 0;
 inline int connects = 0;
 inline bool portal_open = false;
+
+// Messages to the HTTP server's task, which only runs while another task waits or in serve().
+struct Work {
+    int64_t at;
+    void (*run)(void*);
+    void* arg;
+};
+inline constexpr int kServerSlots = 6;
+inline std::vector<Work> work;
+// For the next messages: after how many ms each copy arrives. {} is lost; the default is {0}.
+inline std::deque<std::vector<int64_t>> deliveries;
+inline int64_t server_busy_until = 0;
+inline int server_slots = kServerSlots;  // a lost message never gives its slot back
+inline int queued_work = 0;
+
+inline auto next_work() {
+    return std::min_element(work.begin(), work.end(), [](const Work& a, const Work& b) {
+        return a.at < b.at;
+    });
+}
+// Runs what has arrived by now.
+inline void serve() {
+    while (now_ms >= server_busy_until && !work.empty() && next_work()->at <= now_ms) {
+        const Work next = *next_work();
+        work.erase(next_work());
+        next.run(next.arg);
+        server_slots = std::min(server_slots + 1, kServerSlots);
+    }
+}
 }  // namespace fake
 
 using esp_err_t = int;
@@ -89,11 +120,31 @@ inline SemaphoreHandle_t xSemaphoreCreateBinary() {
 inline void vSemaphoreDelete(SemaphoreHandle_t semaphore) {
     delete semaphore;
 }
-inline BaseType_t xSemaphoreGive(SemaphoreHandle_t) {
+inline BaseType_t xSemaphoreGive(SemaphoreHandle_t semaphore) {
+    if (*semaphore)
+        return 0;
+    *semaphore = 1;
     return pdTRUE;
 }
-inline BaseType_t xSemaphoreTake(SemaphoreHandle_t, TickType_t) {
-    return pdTRUE;
+inline BaseType_t xSemaphoreTake(SemaphoreHandle_t semaphore, TickType_t ticks) {
+    const int64_t end = ticks == portMAX_DELAY ? INT64_MAX : fake::now_ms + ticks;
+    while (true) {
+        fake::serve();
+        if (*semaphore) {
+            *semaphore = 0;
+            return pdTRUE;
+        }
+        int64_t next = INT64_MAX;
+        if (!fake::work.empty())
+            next = std::max(fake::next_work()->at, fake::server_busy_until);
+        if (next == INT64_MAX && end == INT64_MAX) {
+            printf("a task waits for ever\n");
+            exit(1);
+        }
+        fake::now_ms = std::min(next, end);
+        if (next > end)
+            return 0;
+    }
 }
 using TaskFunction_t = void (*)(void*);
 inline BaseType_t
@@ -101,7 +152,10 @@ xTaskCreatePinnedToCore(TaskFunction_t, const char*, uint32_t, void*, int, void*
     return pdPASS;
 }
 inline void vTaskDelete(void*) {}
-inline void vTaskDelay(TickType_t) {}
+inline void vTaskDelay(TickType_t ticks) {
+    fake::now_ms += ticks;
+    fake::serve();
+}
 
 // Events
 using esp_event_base_t = const char*;
@@ -246,7 +300,17 @@ inline esp_err_t esp_wifi_ap_get_sta_list(wifi_sta_list_t* list) {
 // HTTP server
 using httpd_handle_t = void*;
 inline esp_err_t httpd_queue_work(httpd_handle_t, void (*work)(void*), void* arg) {
-    work(arg);
+    if (fake::server_slots == 0)
+        return ESP_FAIL;
+    fake::server_slots--;
+    fake::queued_work++;
+    std::vector<int64_t> copies = {0};
+    if (!fake::deliveries.empty()) {
+        copies = fake::deliveries.front();
+        fake::deliveries.pop_front();
+    }
+    for (int64_t delay : copies)
+        fake::work.push_back({fake::now_ms + delay, work, arg});
     return ESP_OK;
 }
 

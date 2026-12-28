@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <utility>
 
 #include "esp_check.h"
 #include "esp_log.h"
@@ -741,21 +742,54 @@ void Core::cancel_linger() {
 }
 
 // esp_http_server does not lock its handler table, so it may only change between requests.
+// An accepted message can still be lost, or arrive after a second one that replaced it. So the job
+// is static, and a message only carries its number: any but the first to arrive does nothing.
 void Core::run_on_server(void (*work)(Core&)) {
-    struct Job {
-        Core& core;
+    // A lost message may cost the server one of its few (6 by default) message slots for good, and
+    // a busy server keeps them all until its request ends. So queue again ever more rarely.
+    constexpr uint32_t kFirstRequeueMs = 5000;
+    constexpr uint32_t kMaxRequeueMs = 300000;
+    static std::mutex mutex;
+    static struct {
+        uint32_t number;
+        Core* core;  // null once the job was started
         void (*work)(Core&);
-        SemaphoreHandle_t done;
-    } job{*this, work, server_done_};
-    auto run_job = [](void* arg) {
-        auto* job = static_cast<Job*>(arg);
-        job->work(job->core);
-        xSemaphoreGive(job->done);
+    } job;
+
+    auto run_job = [](void* number) {
+        Core* core;
+        void (*work)(Core&);
+        {
+            std::lock_guard lock(mutex);
+            if (!job.core || reinterpret_cast<uintptr_t>(number) != job.number)
+                return;
+            core = std::exchange(job.core, nullptr);
+            work = job.work;
+        }
+        work(*core);
+        // Given once per job, and the wait only ends by taking it: none is left for the next job.
+        xSemaphoreGive(core->server_done_);
     };
-    while (httpd_queue_work(options_.server, run_job, &job) != ESP_OK) {
-        vTaskDelay(pdMS_TO_TICKS(50));
+    void* number;
+    {
+        std::lock_guard lock(mutex);
+        job = {job.number + 1, this, work};
+        number = reinterpret_cast<void*>(static_cast<uintptr_t>(job.number));
     }
-    xSemaphoreTake(server_done_, portMAX_DELAY);
+    bool queued = false;
+    uint32_t requeue_ms = kFirstRequeueMs;
+    while (true) {
+        const bool accepted = httpd_queue_work(options_.server, run_job, number) == ESP_OK;
+        queued = queued || accepted;
+        // Also after a refusal: an earlier message may still arrive. 50 ms can be less than a tick.
+        const TickType_t wait = pdMS_TO_TICKS(queued ? requeue_ms : 50);
+        if (xSemaphoreTake(server_done_, std::max<TickType_t>(wait, 1)) == pdTRUE)
+            return;
+        if (accepted) {
+            ESP_LOGW(TAG, "no answer from the HTTP server yet");
+            requeue_ms = std::min(requeue_ms * 2, kMaxRequeueMs);
+        }
+    }
 }
 
 void Core::scan_if_possible() {
