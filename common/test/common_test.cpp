@@ -75,9 +75,9 @@ static void test_validation() {
     CHECK(parameter_error(field(FieldType::Text), std::string(40, 'x')).empty());
     CHECK(!parameter_error(field(FieldType::Text), std::string(41, 'x')).empty());
 
-    for (const char* number : {"1", "-1.5", "+2", "1e3"})
+    for (const char* number : {"1", "-1.5", "+2", "1e3", ".5", "5.", "1E-3"})
         CHECK(parameter_error(field(FieldType::Number), number).empty());
-    for (const char* text : {"1-2", "abc", "0x10", " 1", "nan", "-", "e"})
+    for (const char* text : {"1-2", "abc", "0x10", " 1", "nan", "-", "e", ".", "1e", "1e+", "1.2.3", "1x"})
         CHECK(!parameter_error(field(FieldType::Number), text).empty());
 
     CHECK(parameter_error(field(FieldType::Email), "a@b").empty());

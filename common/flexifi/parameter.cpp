@@ -1,7 +1,6 @@
 #include "flexifi/parameter.hpp"
 
 #include <algorithm>
-#include <cstdlib>
 
 #include "flexifi/html.hpp"
 
@@ -37,13 +36,35 @@ bool is_checked(const std::string& value) {
     return lower == "1" || lower == "true" || lower == "yes";
 }
 
+size_t skip_digits(const std::string& text, size_t at) {
+    while (at < text.size() && text[at] >= '0' && text[at] <= '9')
+        at++;
+    return at;
+}
+
+size_t skip_sign(const std::string& text, size_t at) {
+    return at < text.size() && (text[at] == '+' || text[at] == '-') ? at + 1 : at;
+}
+
+// Such as -1.5e3. Not strtod(), which is larger and accepts more.
 bool is_number(const std::string& value) {
-    // strtod() alone would also accept spaces, hexadecimal, "inf" and "nan".
-    if (value.find_first_not_of("0123456789+-.eE") != std::string::npos)
+    const size_t start = skip_sign(value, 0);
+    size_t at = skip_digits(value, start);
+    size_t digits = at - start;
+    if (at < value.size() && value[at] == '.') {
+        const size_t fraction = at + 1;
+        at = skip_digits(value, fraction);
+        digits += at - fraction;
+    }
+    if (digits == 0)
         return false;
-    char* end = nullptr;
-    std::strtod(value.c_str(), &end);
-    return end == value.c_str() + value.size();
+    if (at < value.size() && (value[at] == 'e' || value[at] == 'E')) {
+        const size_t exponent = skip_sign(value, at + 1);
+        at = skip_digits(value, exponent);
+        if (at == exponent)
+            return false;
+    }
+    return at == value.size();
 }
 
 bool starts_with(const std::string& text, const std::string& prefix) {

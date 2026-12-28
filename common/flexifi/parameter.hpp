@@ -20,14 +20,14 @@ enum class FieldType {
 
 // An app's own field on the setup page.
 struct Parameter {
-    std::string id;  // form field name, see valid_parameter_id()
-    std::string label;
-    std::string default_value;
+    std::string id = {};  // form field name, see valid_parameter_id()
+    std::string label = {};
+    std::string default_value = {};
     FieldType type = FieldType::Text;
     size_t max_length = 40;  // of the value, in bytes; 0: no limit
     bool required = false;
-    std::string placeholder;
-    std::vector<std::string> options;  // of a Select
+    std::string placeholder = {};
+    std::vector<std::string> options = {};  // of a Select
 };
 
 // 1 to 32 letters, digits, '_' or '-', and not "ssid" or "password", which the page itself sends.
