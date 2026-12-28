@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "esp_err.h"
@@ -25,6 +26,10 @@ struct Options {
     bool generate_password = false;  // random on each portal start
     std::string title = "Flexifi Setup";
     std::string theme = "modern";  // modern, classic or minimal
+    // The app's own complete page, used instead of a theme and sent unchanged; see API.md. It is
+    // not copied, so it must outlive this object. Required if CONFIG_FLEXIFI_BUILTIN_PAGES is off.
+    std::string_view page = {};
+    bool page_gzip = false;  // the page is gzip-compressed
     // 0: never. Applies only while a network is saved: with none, the portal is the only way in, so
     // it stays open.
     uint32_t portal_timeout_ms = 300000;

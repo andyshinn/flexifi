@@ -10,6 +10,7 @@
 #include "esp_timer.h"
 #include "esp_wifi.h"
 #include "flexifi/password.hpp"
+#include "sdkconfig.h"
 #include "text.hpp"
 
 namespace flexifi {
@@ -48,6 +49,12 @@ bool portal_has_clients() {
 esp_err_t Core::begin(Options options, Callbacks callbacks) {
     if (queue_)
         return ESP_ERR_INVALID_STATE;
+#if !CONFIG_FLEXIFI_BUILTIN_PAGES
+    ESP_RETURN_ON_FALSE(!options.page.empty(),
+                        ESP_ERR_INVALID_ARG,
+                        TAG,
+                        "no setup page: set Options::page or enable CONFIG_FLEXIFI_BUILTIN_PAGES");
+#endif
     const size_t password_size = options.ap_password.size();
     ESP_RETURN_ON_FALSE(options.server && !options.ap_ssid.empty() &&
                             options.ap_ssid.size() <= kMaxSsid &&

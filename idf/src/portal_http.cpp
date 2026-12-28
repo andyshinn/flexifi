@@ -8,8 +8,10 @@
 #include "esp_timer.h"
 #include "flexifi/html.hpp"
 #include "lwip/sockets.h"
+#include "sdkconfig.h"
 #include "text.hpp"
 
+#if CONFIG_FLEXIFI_BUILTIN_PAGES
 #define EMBEDDED(name)                                               \
     extern const char name##_start[] asm("_binary_" #name "_start"); \
     extern const char name##_end[] asm("_binary_" #name "_end")
@@ -21,6 +23,7 @@ EMBEDDED(modern_css);
 EMBEDDED(classic_css);
 EMBEDDED(minimal_css);
 EMBEDDED(portal_js);
+#endif
 
 namespace flexifi {
 namespace {
@@ -28,6 +31,7 @@ namespace {
 const char* TAG = "flexifi";
 constexpr int64_t kBodyTimeoutUs = 2000000;
 
+#if CONFIG_FLEXIFI_BUILTIN_PAGES
 struct Theme {
     std::string_view name;
     std::string_view html;
@@ -43,6 +47,7 @@ Theme find_theme(std::string_view name) {
         return {name, VIEW(minimal_html), VIEW(minimal_css)};
     return {"modern", VIEW(modern_html), VIEW(modern_css)};
 }
+#endif
 
 Core& core_of(httpd_req_t* req) {
     return *static_cast<Core*>(req->user_ctx);
@@ -65,6 +70,7 @@ esp_err_t send_result(httpd_req_t* req, bool success, std::string_view message) 
                          ",\"message\":" + json_string(message) + "}");
 }
 
+#if CONFIG_FLEXIFI_BUILTIN_PAGES
 bool send_placeholder(httpd_req_t* req, std::string_view name, const Theme& theme) {
     if (name == "TITLE")
         return send_part(req, html_escape(core_of(req).options().title));
@@ -86,12 +92,8 @@ bool send_placeholder(httpd_req_t* req, std::string_view name, const Theme& them
 }
 
 // Streams the template from flash and fills in the {{PLACEHOLDERS}} on the way.
-esp_err_t get_page(httpd_req_t* req) {
+esp_err_t send_builtin_page(httpd_req_t* req) {
     const Theme theme = find_theme(core_of(req).options().theme);
-    httpd_resp_set_type(req, "text/html; charset=utf-8");
-    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
-    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
-
     std::string_view rest = theme.html;
     while (true) {
         const size_t open = rest.find("{{");
@@ -107,6 +109,24 @@ esp_err_t get_page(httpd_req_t* req) {
     if (!send_part(req, rest))
         return ESP_FAIL;
     return httpd_resp_send_chunk(req, nullptr, 0);
+}
+#endif
+
+esp_err_t get_page(httpd_req_t* req) {
+    const Options& options = core_of(req).options();
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    httpd_resp_set_hdr(req, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+#if CONFIG_FLEXIFI_BUILTIN_PAGES
+    if (options.page.empty())
+        return send_builtin_page(req);
+#endif
+    // The server may be set up for too few headers. Without this one the page would be garbage.
+    if (options.page_gzip && httpd_resp_set_hdr(req, "Content-Encoding", "gzip") != ESP_OK) {
+        ESP_LOGE(TAG, "page_gzip needs max_resp_headers of at least 3");
+        return ESP_FAIL;
+    }
+    return httpd_resp_send(req, options.page.data(), options.page.size());
 }
 
 esp_err_t get_scan(httpd_req_t* req) {

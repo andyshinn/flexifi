@@ -44,7 +44,7 @@ const size_t css_modern_len = sizeof(css_modern) - 1;
 
     // JavaScript Files
 
-// Generated from: web/js/portal.js (minified: 22215 bytes)
+// Generated from: web/js/portal.js (minified: 22217 bytes)
 const char js_portal[] PROGMEM = R"FLEXIFI(let ws = null;
 let scanInProgress = false;
 
@@ -316,7 +316,7 @@ function waitForConnection(ssid, deadline) {
         if (Date.now() < deadline) {
             setTimeout(() => waitForConnection(ssid, deadline), 1000);
         } else {
-            updateStatus('failed', 'Lost contact with the device. If its setup network is gone, it has connected to ' + ssid + '.');
+            updateStatus('failed', 'Lost contact with the device. It may have connected to ' + ssid + ': check there, or try again.');
         }
     };
     fetch('/status')

@@ -1,0 +1,10 @@
+menu "Flexifi"
+
+    config FLEXIFI_BUILTIN_PAGES
+        bool "Include the built-in setup pages"
+        default y
+        help
+            The modern, classic and minimal pages. Turn this off to save flash if the app brings
+            its own page in Options::page. Without either, begin() fails.
+
+endmenu
