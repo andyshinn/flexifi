@@ -1,0 +1,39 @@
+version: "2.0.0"
+description: Captive portal Wi-Fi setup and saved-network manager for ESP32
+url: https://github.com/andyshinn/flexifi
+repository: https://github.com/andyshinn/flexifi.git
+documentation: https://github.com/andyshinn/flexifi/blob/main/idf/README.md
+issues: https://github.com/andyshinn/flexifi/issues
+license: MIT
+tags:
+  - wifi
+  - captive-portal
+  - provisioning
+targets:
+  - esp32
+  - esp32s3
+dependencies:
+  idf: ">=6.1"
+# Not in the registry's default examples/ folder, so they must be listed.
+examples:
+  - path: idf/examples/basic
+  - path: idf/examples/own_page
+# Build folders, sdkconfig and .git are left out by default. Do not use `include`: it is applied last
+# and would bring them back. tools/check_package.py checks the result.
+files:
+  exclude:
+    - ".*"
+    - ".*/**/*"
+    - "arduino/**/*"
+    - "common/test/**/*"
+    - "docs/**/*"
+    - "idf/local/**/*"
+    - "idf/test/**/*"
+    - "tools/**/*"
+    - "web/README.md"
+    - "CLAUDE.md"
+    - "RELEASE_NOTES.md"
+    - "TROUBLESHOOTING.md"
+    - "library.json"
+    - "mise.toml"
+    - "requirements.*"

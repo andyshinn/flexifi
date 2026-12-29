@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Wi-Fi setup</title>
+<style>
+body { font: 16px sans-serif; max-width: 24em; margin: auto; padding: 1em }
+input, button { font: inherit; box-sizing: border-box; width: 100%; margin: .2em 0; padding: .5em }
+#networks button { text-align: left; overflow-wrap: anywhere }
+#message { min-height: 3em }
+</style>
+<h1>Wi-Fi setup</h1>
+<form id="form"><fieldset id="fields">
+<label>Network <input name="ssid" id="ssid" required autocapitalize="none" autocorrect="off"></label>
+<label>Password <input name="password" id="password" type="password"></label>
+<button>Connect</button>
+<button type="button" id="scan">Scan again</button>
+</fieldset></form>
+<p id="message" role="status"></p>
+<div id="networks"></div>
+<script>
+const $ = id => document.getElementById(id);
+const say = text => $('message').textContent = text;
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+// Without a timeout, a request made while the radio is on another channel could hang for long.
+function call(url, options) {
+  const abort = new AbortController();
+  setTimeout(() => abort.abort(), 4000);
+  return fetch(url, Object.assign({signal: abort.signal}, options)).then(r => r.json());
+}
+
+// Asks for the status until done(status) is true. Errors are normal: the setup network is away
+// during a scan, and moves to the new network's channel while connecting.
+async function poll(done, seconds) {
+  for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(1000)) {
+    const status = await call('/status').catch(() => null);
+    if (status && done(status)) return status;
+  }
+  return null;
+}
+
+async function showNetworks() {
+  say('Scanning...');
+  const idle = await poll(s => !s.scan_in_progress, 30);
+  const list = idle && await call('/networks.json').catch(() => null);
+  if (!list) return say('No answer from the device. Are you still on its setup network?');
+  $('networks').replaceChildren(...list.networks.map(network => {
+    const button = document.createElement('button');
+    // Anyone nearby can choose a network name, so it must never be read as HTML.
+    button.textContent = network.ssid + (network.secure ? ' 🔒' : '');
+    button.onclick = () => { $('ssid').value = network.ssid; $('password').focus(); };
+    return button;
+  }));
+  say(list.networks.length ? 'Choose a network.' : 'No networks found.');
+}
+
+async function connect(ssid, body) {
+  say('Connecting to ' + ssid + '...');
+  // The answer can get lost when the radio changes channel, so only a clear "no" ends this.
+  const answer = await call('/connect', {method: 'POST', body}).catch(() => null);
+  if (answer && !answer.success) return say(answer.message);
+  const status = await poll(s => s.connect_state == 'failed' || s.connect_state == 'none' ||
+      s.connect_state == 'connected' && s.wifi_state == 'connected', 60);
+  if (!status) {
+    say('Lost contact with the device. It may have connected to ' + ssid + ': check there, or try again.');
+  } else if (status.connect_state != 'connected') {
+    say('Could not connect to ' + ssid + '. Check the password and try again.');
+  } else if (status.ssid != ssid) {
+    say('The device joined another network: ' + status.ssid);
+  } else {
+    say('Connected to ' + ssid + '. The new address is http://' + status.ip + '/');
+  }
+}
+
+// One thing at a time.
+async function run(work) {
+  $('fields').disabled = true;
+  await work;
+  $('fields').disabled = false;
+}
+
+$('scan').onclick = () => run(call('/scan').catch(() => null).then(showNetworks));
+$('form').onsubmit = event => {
+  event.preventDefault();
+  run(connect($('ssid').value, new URLSearchParams(new FormData($('form')))));
+};
+run(showNetworks());
+</script>

@@ -1,7 +1,7 @@
 {
     "name": "Flexifi",
-    "version": "1.0.2",
-    "description": "Modern async captive portal WiFi manager for ESP32",
+    "version": "2.0.0",
+    "description": "Captive portal Wi-Fi manager for ESP32 with the Arduino framework",
     "keywords": [
         "wifi",
         "captive portal",
@@ -9,9 +9,10 @@
         "async",
         "websocket"
     ],
+    "homepage": "https://github.com/andyshinn/flexifi",
     "repository": {
         "type": "git",
-        "url": "https://github.com/andyshinn/flexifi"
+        "url": "https://github.com/andyshinn/flexifi.git"
     },
     "authors": [
         {
@@ -31,13 +32,54 @@
     "platforms": [
         "espressif32"
     ],
+    "headers": "Flexifi.h",
     "export": {
         "include": [
-            "src",
-            "tools"
+            "arduino/README.md",
+            "arduino/src",
+            "arduino/examples",
+            "common/flexifi"
         ]
     },
-    "scripts": {
-        "postinstall": "tools/embed_assets.py"
+    "examples": [
+        {
+            "name": "basic_usage",
+            "base": "arduino/examples/basic_usage",
+            "files": [
+                "basic_usage.ino"
+            ]
+        },
+        {
+            "name": "advanced_callbacks",
+            "base": "arduino/examples/advanced_callbacks",
+            "files": [
+                "advanced_callbacks.ino"
+            ]
+        },
+        {
+            "name": "state_machine",
+            "base": "arduino/examples/state_machine",
+            "files": [
+                "state_machine.ino"
+            ]
+        },
+        {
+            "name": "wifi_profiles",
+            "base": "arduino/examples/wifi_profiles",
+            "files": [
+                "wifi_profiles.ino"
+            ]
+        }
+    ],
+    "build": {
+        "srcDir": ".",
+        "includeDir": "arduino/src",
+        "srcFilter": [
+            "+<arduino/src/>",
+            "+<common/flexifi/>"
+        ],
+        "flags": [
+            "-I common"
+        ]
     }
 }

@@ -9,7 +9,7 @@ Usage:
     python3 tools/embed_assets.py
 
 Generated files:
-    src/generated/web_assets.h - Contains all embedded assets
+    arduino/src/generated/web_assets.h - Contains all embedded assets
 """
 
 import os
@@ -113,7 +113,7 @@ def embed_file(filepath, var_name):
     escaped_content = escape_for_raw_string(minified_content)
     
     return f"""
-// Generated from: {filepath} (minified: {minified_size} bytes)
+// Generated from: {filepath.relative_to(filepath.parents[2]).as_posix()} (minified: {minified_size} bytes)
 const char {var_name}[] PROGMEM = {escaped_content}
 const size_t {var_name}_len = sizeof({var_name}) - 1;
 """
@@ -122,8 +122,8 @@ def generate_header():
     """Generate the header file with all embedded assets"""
     script_dir = Path(__file__).parent
     project_root = script_dir.parent
-    web_dir = project_root / 'src' / 'web'
-    generated_dir = project_root / 'src' / 'generated'
+    web_dir = project_root / 'web'
+    generated_dir = project_root / 'arduino' / 'src' / 'generated'
     
     # Create generated directory if it doesn't exist
     generated_dir.mkdir(exist_ok=True)
@@ -150,7 +150,7 @@ namespace FlexifiAssets {
     templates_dir = web_dir / 'templates'
     if templates_dir.exists():
         header_content += "    // HTML Templates\n"
-        for html_file in templates_dir.glob('*.html'):
+        for html_file in sorted(templates_dir.glob('*.html')):
             var_name = f"template_{sanitize_var_name(html_file.name)}"
             header_content += embed_file(html_file, var_name)
 
@@ -158,7 +158,7 @@ namespace FlexifiAssets {
     css_dir = web_dir / 'css'
     if css_dir.exists():
         header_content += "\n    // CSS Stylesheets\n"
-        for css_file in css_dir.glob('*.css'):
+        for css_file in sorted(css_dir.glob('*.css')):
             var_name = f"css_{sanitize_var_name(css_file.name)}"
             header_content += embed_file(css_file, var_name)
 
@@ -166,7 +166,7 @@ namespace FlexifiAssets {
     js_dir = web_dir / 'js'
     if js_dir.exists():
         header_content += "\n    // JavaScript Files\n"
-        for js_file in js_dir.glob('*.js'):
+        for js_file in sorted(js_dir.glob('*.js')):
             var_name = f"js_{sanitize_var_name(js_file.name)}"
             header_content += embed_file(js_file, var_name)
 
@@ -199,8 +199,8 @@ def generate_implementation():
     """Generate the implementation file with lookup functions"""
     script_dir = Path(__file__).parent
     project_root = script_dir.parent
-    web_dir = project_root / 'src' / 'web'
-    generated_dir = project_root / 'src' / 'generated'
+    web_dir = project_root / 'web'
+    generated_dir = project_root / 'arduino' / 'src' / 'generated'
     
     impl_content = """#include "web_assets.h"
 #include <string.h>
@@ -213,7 +213,7 @@ const char* getTemplate(const char* name) {
     # Add template lookup
     templates_dir = web_dir / 'templates'
     if templates_dir.exists():
-        for html_file in templates_dir.glob('*.html'):
+        for html_file in sorted(templates_dir.glob('*.html')):
             name = sanitize_var_name(html_file.name)
             impl_content += f"""    if (strcmp(name, "{html_file.stem}") == 0) return template_{name};
 """
@@ -227,7 +227,7 @@ const char* getCSS(const char* name) {
     # Add CSS lookup
     css_dir = web_dir / 'css'
     if css_dir.exists():
-        for css_file in css_dir.glob('*.css'):
+        for css_file in sorted(css_dir.glob('*.css')):
             name = sanitize_var_name(css_file.name)
             impl_content += f"""    if (strcmp(name, "{css_file.stem}") == 0) return css_{name};
 """
@@ -241,7 +241,7 @@ const char* getJS(const char* name) {
     # Add JS lookup
     js_dir = web_dir / 'js'
     if js_dir.exists():
-        for js_file in js_dir.glob('*.js'):
+        for js_file in sorted(js_dir.glob('*.js')):
             name = sanitize_var_name(js_file.name)
             impl_content += f"""    if (strcmp(name, "{js_file.stem}") == 0) return js_{name};
 """
@@ -255,7 +255,7 @@ size_t getTemplateSize(const char* name) {
 
     # Add template size lookup
     if templates_dir.exists():
-        for html_file in templates_dir.glob('*.html'):
+        for html_file in sorted(templates_dir.glob('*.html')):
             name = sanitize_var_name(html_file.name)
             impl_content += f"""    if (strcmp(name, "{html_file.stem}") == 0) return template_{name}_len;
 """
@@ -268,7 +268,7 @@ size_t getCSSSize(const char* name) {
 
     # Add CSS size lookup
     if css_dir.exists():
-        for css_file in css_dir.glob('*.css'):
+        for css_file in sorted(css_dir.glob('*.css')):
             name = sanitize_var_name(css_file.name)
             impl_content += f"""    if (strcmp(name, "{css_file.stem}") == 0) return css_{name}_len;
 """
@@ -281,7 +281,7 @@ size_t getJSSize(const char* name) {
 
     # Add JS size lookup
     if js_dir.exists():
-        for js_file in js_dir.glob('*.js'):
+        for js_file in sorted(js_dir.glob('*.js')):
             name = sanitize_var_name(js_file.name)
             impl_content += f"""    if (strcmp(name, "{js_file.stem}") == 0) return js_{name}_len;
 """
@@ -300,66 +300,13 @@ size_t getJSSize(const char* name) {
     print(f"✅ Generated: {impl_file}")
     return impl_file
 
-def check_assets_exist():
-    """Check if pre-generated assets exist"""
-    script_dir = Path(__file__).parent
-    project_root = script_dir.parent
-    generated_dir = project_root / 'src' / 'generated'
-    
-    header_file = generated_dir / 'web_assets.h'
-    impl_file = generated_dir / 'web_assets.cpp'
-    
-    return header_file.exists() and impl_file.exists()
-
 def main():
     """Main entry point"""
-    print("🔧 Flexifi Asset Embedding Tool")
-    print("=" * 40)
-    
-    # Show minification status
-    if MINIFY_AVAILABLE:
-        print("✅ minify-html available - assets will be minified")
-    else:
-        print("⚠️ minify-html not available - assets will be embedded as-is")
-        print("💡 Install with: pip install minify-html")
-    print()
-    
-    try:
-        # Check if we're in a package install context
-        if len(sys.argv) > 1 and sys.argv[1] == "--check-only":
-            if check_assets_exist():
-                print("✅ Pre-generated assets found, skipping embedding")
-                return
-            else:
-                print("⚠️ No pre-generated assets found, running embedding...")
-        
-        # Check if pre-generated assets already exist (PlatformIO postinstall context)
-        if check_assets_exist():
-            print("✅ Pre-generated assets already exist, skipping embedding")
-            print("ℹ️  To force regeneration, delete src/generated/ directory first")
-            return
-            
-        header_file = generate_header()
-        impl_file = generate_implementation()
-        
-        print("\n✅ Asset embedding completed successfully!")
-        print(f"📄 Header: {header_file}")
-        print(f"📄 Implementation: {impl_file}")
-        print("\n💡 Assets embedded and ready for compilation")
-        
-    except Exception as e:
-        print(f"❌ Error during asset embedding: {e}")
-        
-        # In package install context, check for pre-generated assets
-        if check_assets_exist():
-            print("✅ Found pre-generated assets, build can continue")
-            print("ℹ️  Asset embedding failed but fallback assets are available")
-            sys.exit(0)
-        else:
-            print("❌ No pre-generated assets available and embedding failed")
-            print("ℹ️  Library may not function correctly without web assets")
-            # Don't fail hard - let the build continue and show errors later
-            sys.exit(0)
+    if not MINIFY_AVAILABLE:
+        # Without it the output differs from the committed files.
+        sys.exit("minify-html is missing. Install it with: pip install -r requirements.txt")
+    generate_header()
+    generate_implementation()
 
 if __name__ == "__main__":
     main()

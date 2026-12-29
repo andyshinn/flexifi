@@ -1,5 +1,7 @@
 # Flexifi Troubleshooting Guide
 
+For the Arduino library. The ESP-IDF component is described in [idf/README.md](idf/README.md).
+
 ## Common Issues and Solutions
 
 ### 📦 **Dependency Conflicts**
@@ -15,12 +17,11 @@ Library Manager: Warning! More than one package has been found by ESPAsyncWebSer
 lib_deps =
     esp32async/ESPAsyncWebServer@^3.7.0  # Use this specific package
     bblanchon/ArduinoJson@^6.21.0        # Official ArduinoJson
-    Flexifi
+    andyshinn/Flexifi@^2.0.0
 ```
 
-**Alternative packages** (if esp32async doesn't work):
-- `me-no-dev/ESPAsyncWebServer@^1.2.3` (original, less maintained)
-- `mathieucarbou/ESPAsyncWebServer@^3.6.0` (another active fork)
+Do not add another fork of ESPAsyncWebServer, such as the ones by me-no-dev or mathieucarbou: Flexifi
+installs the esp32async one itself.
 
 ---
 
@@ -31,18 +32,9 @@ lib_deps =
 fatal error: generated/web_assets.h: No such file or directory
 ```
 
-**Solution**: Regenerate web assets:
+The published library contains this file. In a checkout, regenerate it from the root of the repository:
 ```bash
-# Delete generated assets
-rm -rf src/generated/
-
-# Regenerate (from library root)
-python3 tools/embed_assets.py
-```
-
-**Alternative**: Use pre-compilation script in `platformio.ini`:
-```ini
-extra_scripts = pre:tools/embed_assets.py
+uv run --no-project --python 3.13 --with "$(grep '^minify-html==' requirements.txt)" python tools/embed_assets.py
 ```
 
 ---
@@ -55,11 +47,7 @@ extra_scripts = pre:tools/embed_assets.py
 1. **Check memory**: ESP32 needs sufficient RAM for AP mode
 2. **Verify initialization**: Call `portal.init()` before other operations
 3. **Check power**: Insufficient power can cause WiFi issues
-4. **Enable debugging**:
-   ```cpp
-   #define FLEXIFI_DEBUG_LEVEL 4
-   #include <Flexifi.h>
-   ```
+4. **Enable debugging**: see [Debug Information](#debug-information)
 
 ---
 
@@ -75,16 +63,14 @@ extra_scripts = pre:tools/embed_assets.py
    }
    ```
 
-2. **Try different storage backend**:
-   ```cpp
-   #define FLEXIFI_FORCE_NVS  // Force NVS usage
-   // or
-   #define FLEXIFI_FORCE_LITTLEFS  // Force LittleFS usage
+2. **Try different storage backend** in `platformio.ini`:
+   ```ini
+   build_flags = -DFLEXIFI_FORCE_NVS  ; or -DFLEXIFI_FORCE_LITTLEFS
    ```
 
 3. **Clear corrupted storage**:
    ```cpp
-   portal.clearConfig();  // Clear all stored data
+   portal.reset();  // Clear the saved networks
    ```
 
 ---
@@ -97,7 +83,6 @@ extra_scripts = pre:tools/embed_assets.py
 1. **Check browser compatibility**: Use modern browser with JavaScript enabled
 2. **Try different device**: Test with phone/tablet
 3. **Check WebSocket support**: Library falls back to HTTP automatically
-4. **Verify assets**: Ensure web assets are embedded correctly
 
 ---
 
@@ -144,26 +129,20 @@ extra_scripts = pre:tools/embed_assets.py
    portal.setTemplate("minimal");  // Use minimal template
    ```
 
-3. **Disable features**:
-   ```cpp
-   #define FLEXIFI_DISABLE_WEBSOCKET  // Reduce memory usage
+3. **Disable features** in `platformio.ini`:
+   ```ini
+   build_flags = -DFLEXIFI_DISABLE_WEBSOCKET
    ```
 
 ---
 
-### 🐛 **Debug Information**
+### Debug Information
 
-**Enable verbose logging**:
-```cpp
-#define FLEXIFI_DEBUG_LEVEL 4
-#define CORE_DEBUG_LEVEL 4
-#include <Flexifi.h>
-```
-
-**Check storage info**:
-```cpp
-String info = portal.getStorageInfo();
-Serial.println(info);
+**Enable verbose logging** in `platformio.ini`. A `#define` in the sketch does not reach the library:
+```ini
+build_flags =
+    -DFLEXIFI_DEBUG_LEVEL=4
+    -DCORE_DEBUG_LEVEL=4
 ```
 
 **Monitor status**:
@@ -187,7 +166,7 @@ void loop() {
 
 If you're still experiencing issues:
 
-1. **Check examples**: Look at the [examples directory](examples/) for working code
+1. **Check examples**: Look at the [examples directory](arduino/examples/) for working code
 2. **Enable debug logging**: Set `FLEXIFI_DEBUG_LEVEL 4` for detailed output
 3. **Check hardware**: Verify ESP32 power supply and connections
 4. **Report bugs**: Create an issue on [GitHub](https://github.com/andyshinn/flexifi/issues) with:
@@ -201,4 +180,4 @@ If you're still experiencing issues:
 - **Memory usage**: Templates require ~20KB RAM for larger templates
 - **Concurrent connections**: Limited by ESP32 hardware (~4 simultaneous web clients)
 - **Network scanning**: Limited to 2.4GHz networks only
-- **Storage capacity**: NVS has 15-character key limit; LittleFS recommended for larger configs
+- **Parameter ids**: they must differ in their first 13 characters

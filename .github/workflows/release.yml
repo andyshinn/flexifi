@@ -1,0 +1,124 @@
+name: Release
+
+# Only tags such as 2.0.0 or 2.0.0-rc.1 publish. If a job fails, "Re-run failed jobs" finishes the release:
+# each job leaves alone what is already published.
+on:
+  push:
+    tags:
+      - "[0-9]+.[0-9]+.[0-9]+"
+      - "[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Tag, manifests and release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check that the tag is on main
+        run: git merge-base --is-ancestor HEAD origin/main
+      - run: python3 tools/check_release.py --tag "$GITHUB_REF_NAME" --notes notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-notes
+          path: notes.md
+          if-no-files-found: error
+
+  test:
+    name: Test
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  platformio:
+    name: PlatformIO Registry
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+    env:
+      PACKAGE: andyshinn/Flexifi@${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: arduino-library
+          path: dist
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          enable-cache: false
+      - run: uv tool install platformio --constraints requirements.txt
+      - name: Publish, unless a previous run did
+        env:
+          PLATFORMIO_AUTH_TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
+        run: |
+          if pio pkg show "$PACKAGE" --type library; then
+            echo "$PACKAGE is already published"
+            exit
+          fi
+          if [ -z "$PLATFORMIO_AUTH_TOKEN" ]; then
+            echo "::error::The environment 'release' has no secret PLATFORMIO_AUTH_TOKEN"
+            exit 1
+          fi
+          pio pkg publish --owner andyshinn --type library --no-interactive dist/*.tar.gz
+
+  esp-registry:
+    name: ESP Component Registry
+    needs: [check, test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write  # to sign in to the registry
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      # Newer than v2.2.1, for the ESP-IDF Component Manager 3 that CI packs with. It skips a version that
+      # is already published.
+      - uses: espressif/upload-components-ci-action@073205122123ad79e79970c6048d2c57da504e57  # v2
+        with:
+          namespace: andyshinn
+          components: "flexifi:."
+
+  github:
+    name: GitHub release
+    needs: [platformio, esp-registry]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write  # to create the release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          merge-multiple: true
+      - name: Create the release, or complete one that a previous run left unfinished
+        run: |
+          case "$GITHUB_REF_NAME" in
+            *-*) prerelease=true ;;
+            *) prerelease=false ;;
+          esac
+          if ! gh release view "$GITHUB_REF_NAME" > /dev/null; then
+            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "$GITHUB_REF_NAME" --notes-file notes.md
+          fi
+          gh release upload "$GITHUB_REF_NAME" Flexifi-*.tar.gz --clobber
+          gh release edit "$GITHUB_REF_NAME" --draft=false --prerelease="$prerelease"
