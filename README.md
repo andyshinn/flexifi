@@ -31,7 +31,7 @@ In `platformio.ini`:
 platform = espressif32
 board = esp32dev
 framework = arduino
-lib_deps = andyshinn/Flexifi@^2.0.0
+lib_deps = andyshinn/Flexifi@2.0.0-rc.1
 ```
 
 ```cpp
@@ -67,7 +67,7 @@ the [examples](https://github.com/andyshinn/flexifi/tree/main/arduino/examples).
 ## ESP-IDF
 
 ```bash
-idf.py add-dependency "andyshinn/flexifi^2.0.0"
+idf.py add-dependency "andyshinn/flexifi^2.0.0-rc.1"
 ```
 
 Set `CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024` in `sdkconfig.defaults`, because some browsers send long headers.

@@ -9,13 +9,13 @@ It supports ESP32 and ESP32-S3. Only ESP32 is tested on hardware; for ESP32-S3 w
 ## Install
 
 ```bash
-idf.py add-dependency "andyshinn/flexifi^2.0.0"
+idf.py add-dependency "andyshinn/flexifi^2.0.0-rc.1"
 ```
 
 Or start from the example:
 
 ```bash
-idf.py create-project-from-example "andyshinn/flexifi^2.0.0:basic"
+idf.py create-project-from-example "andyshinn/flexifi^2.0.0-rc.1:basic"
 ```
 
 To use a checkout instead, add its `idf/local` folder to your project's `CMakeLists.txt`, before

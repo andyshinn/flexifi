@@ -1,5 +1,15 @@
 # Flexifi Release Notes
 
+## 2.0.0-rc.1 - 2026-12-28
+
+A pre-release of 2.0.0, for testing. `^2.0.0` does not find it, so ask for this version:
+
+- PlatformIO: `lib_deps = andyshinn/Flexifi@2.0.0-rc.1`
+- ESP-IDF: `idf.py add-dependency "andyshinn/flexifi^2.0.0-rc.1"`
+
+The changes and the breaking changes are listed under 2.0.0 in
+[RELEASE_NOTES.md](https://github.com/andyshinn/flexifi/blob/2.0.0-rc.1/RELEASE_NOTES.md).
+
 ## 2.0.0 - 2026-12-28
 
 Flexifi is now two versions with the same pages: the Arduino library, and a new component for plain

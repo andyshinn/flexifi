@@ -17,7 +17,7 @@ Library Manager: Warning! More than one package has been found by ESPAsyncWebSer
 lib_deps =
     esp32async/ESPAsyncWebServer@^3.7.0  # Use this specific package
     bblanchon/ArduinoJson@^6.21.0        # Official ArduinoJson
-    andyshinn/Flexifi@^2.0.0
+    andyshinn/Flexifi@2.0.0-rc.1
 ```
 
 Do not add another fork of ESPAsyncWebServer, such as the ones by me-no-dev or mathieucarbou: Flexifi
