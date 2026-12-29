@@ -1,5 +1,5 @@
 dependencies:
   andyshinn/flexifi:
-    version: "^2.0.0"
+    version: "^2.0.0-rc.1"
     # In the repository, use the checkout. The registry removes this line from its copy of the example.
     override_path: ../../../local/flexifi

@@ -1,4 +1,4 @@
-version: "2.0.0"
+version: "2.0.0-rc.1"
 description: Captive portal Wi-Fi setup and saved-network manager for ESP32
 url: https://github.com/andyshinn/flexifi
 repository: https://github.com/andyshinn/flexifi.git

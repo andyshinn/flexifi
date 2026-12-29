@@ -1,6 +1,6 @@
 {
     "name": "Flexifi",
-    "version": "2.0.0",
+    "version": "2.0.0-rc.1",
     "description": "Captive portal Wi-Fi manager for ESP32 with the Arduino framework",
     "keywords": [
         "wifi",
