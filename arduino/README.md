@@ -12,7 +12,7 @@ Flexifi needs PlatformIO. The Arduino IDE is not supported since 2.0.0.
 platform = espressif32
 board = esp32dev
 framework = arduino
-lib_deps = andyshinn/Flexifi@^2.0.0
+lib_deps = andyshinn/Flexifi@2.0.0-rc.1
 ```
 
 This also installs ESPAsyncWebServer, AsyncTCP and ArduinoJson 6. The web pages are part of the library;

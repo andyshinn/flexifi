@@ -17,7 +17,8 @@ Never publish by hand or from a branch.
 1. Set the version in every manifest: `python3 tools/check_release.py --set X.X.X`
 2. Add a section `## X.X.X - YYYY-MM-DD` to `RELEASE_NOTES.md`, breaking changes first. It becomes the text
    of the GitHub release. A pre-release such as `2.0.0-rc.1` may use the section of `2.0.0`.
-3. Update the READMEs if needed, then `python3 tools/check_release.py` and `python3 tools/check_docs.py`
+3. Update the version in the install commands of the READMEs and `TROUBLESHOOTING.md`. PlatformIO finds a
+   pre-release only by its exact version (`Flexifi@2.0.0-rc.1`, not `^`), and `^2.0.0` finds none. Then `python3 tools/check_release.py` and `python3 tools/check_docs.py`
 4. Merge to `main` through a pull request, and wait for CI
 5. Tag the commit on `main` and push only the tag: `git tag X.X.X && git push origin X.X.X`
 6. Approve the `release` environment if it asks for a review
